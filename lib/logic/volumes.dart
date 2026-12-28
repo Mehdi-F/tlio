@@ -28,23 +28,42 @@ Map<int, DateTime?> volumesTouched(LibraryItem item, int volume, DateTime now) {
   return {for (var n = last + 1; n <= volume; n++) n: now};
 }
 
-/// The volume to read next, or null when there is none left.
-int? nextVolume(Set<int> read, int? total) {
+/// The volume to read next, or null when there is none left, or none yet.
+int? nextVolume(Set<int> read, int? total, {bool ongoing = false}) {
   final next = read.fold(0, math.max) + 1;
-  return total != null && next > total ? null : next;
+  return total != null && next > total && !ongoing ? null : next;
 }
 
-/// How many volumes to show: all of them, or one more than the last read
-/// when the series goes on. Never fewer than were read: the catalogue can be
-/// behind.
-int volumesShown(Set<int> read, int? total) {
+/// How many volumes to show: all those that are out. When nobody knows, or
+/// when one has caught up with a series that goes on, one more than the last
+/// read: the catalogue can be behind the bookshop.
+int volumesShown(Set<int> read, int? total, {bool ongoing = false}) {
   final last = read.fold(0, math.max);
-  return total == null ? last + 1 : math.max(total, last);
+  if (total == null) return last + 1;
+  return math.max(total, ongoing ? last + 1 : last);
 }
 
-String volumesText(BuildContext context, int read, int? total) => total == null
+/// Which picture volume [number] belongs to when [shown] stand on the shelf,
+/// and its place in it: always whole pictures, of about twelve volumes.
+/// Stretched over sixty, there would be nothing to see; and cut before its
+/// end, it would never look complete.
+({int index, int count}) pictureSlot(int number, int shown) {
+  final all = math.max(shown, number), pictures = (all / 14).ceil();
+  final least = all ~/ pictures, larger = all % pictures;
+  var before = 0;
+  for (var p = 0; p < pictures; p++) {
+    final count = least + (p < larger ? 1 : 0);
+    if (number <= before + count) return (index: number - 1 - before, count: count);
+    before += count;
+  }
+  return (index: 0, count: 1); // not reached: the parts add up to [all]
+}
+
+String volumesText(BuildContext context, int read, int? total, {bool ongoing = false}) => total == null
     ? context.trCount('manga.volumesOnly', read)
-    : context.trCount('manga.volumesOf', read).replaceAll('{total}', '$total');
+    : context
+        .trCount(ongoing ? 'manga.volumesOut' : 'manga.volumesOf', read)
+        .replaceAll('{total}', '$total');
 
 String volumeLabel(BuildContext context, int volume, bool read) =>
     '${context.tr('manga.volume').replaceAll('{n}', '$volume')}, '

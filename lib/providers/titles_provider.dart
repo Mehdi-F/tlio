@@ -35,6 +35,9 @@ class TitlesProvider extends ChangeNotifier {
   /// How long the first screen waits for titles before showing without them.
   static const _firstWait = Duration(milliseconds: 1200);
 
+  /// How long a title waits for its number of volumes.
+  static const _briefly = Duration(milliseconds: 600);
+
   /// Whether there is enough to draw the library.
   bool get isReady => _ready;
 
@@ -96,8 +99,22 @@ class TitlesProvider extends ChangeNotifier {
 
   Future<TitleInfo> _lookUp(LibraryItem item) async {
     if (item.type == 'manga') {
-      final d = await _manga.getDetails(int.parse(item.sourceId));
-      return d.info;
+      final details = await _manga.getDetails(int.parse(item.sourceId));
+      final counting = _manga.volumesOut(details);
+      var late = false;
+      final volumes = await counting.timeout(_briefly, onTimeout: () {
+        late = true;
+        return null;
+      });
+      // Nobody waits long for a number: it joins the shelf when it comes.
+      if (late) {
+        unawaited(counting.then((volumes) {
+          if (volumes == null || !_infos.containsKey(item.docId)) return;
+          _infos[item.docId] = details.info.withTotal(volumes);
+          if (_ready) _flush ??= Timer(const Duration(milliseconds: 120), _notify);
+        }));
+      }
+      return details.info.withTotal(volumes);
     }
     final d = await _books.getDetails(item.sourceId);
     return d.info;

@@ -14,6 +14,7 @@ class LibraryItem {
   final int? pagesTotal; // book only
   final int? volumesRead; // comic/manga only
   final int? volumesTotal; // comic/manga only
+  final int? volumesOwn; // manga only: the number the reader gave, for their edition
   final Map<String, DateTime> volumeReadAt; // manga only, key = volume number as string
   final int rereadCount;
 
@@ -31,6 +32,7 @@ class LibraryItem {
     this.pagesTotal,
     this.volumesRead,
     this.volumesTotal,
+    this.volumesOwn,
     this.volumeReadAt = const {},
     this.rereadCount = 0,
   });
@@ -44,6 +46,7 @@ class LibraryItem {
     int? pagesTotal,
     int? volumesRead,
     Map<String, DateTime>? volumeReadAt,
+    int? Function()? volumesOwn,
   }) =>
       LibraryItem(
         docId: docId,
@@ -59,6 +62,7 @@ class LibraryItem {
         pagesTotal: pagesTotal ?? this.pagesTotal,
         volumesRead: volumesRead ?? this.volumesRead,
         volumesTotal: volumesTotal,
+        volumesOwn: volumesOwn == null ? this.volumesOwn : volumesOwn(),
         volumeReadAt: volumeReadAt ?? this.volumeReadAt,
         rereadCount: rereadCount,
       );
@@ -81,6 +85,7 @@ class LibraryItem {
         pagesTotal: (map['pagesTotal'] as num?)?.toInt(),
         volumesRead: (map['volumesRead'] as num?)?.toInt(),
         volumesTotal: (map['volumesTotal'] as num?)?.toInt(),
+        volumesOwn: (map['volumesOwn'] as num?)?.toInt(),
         volumeReadAt: (map['volumeReadAt'] as Map? ?? {}).map((k, v) {
           final parsed = tryParseDateTime(v);
           return MapEntry(k as String, parsed ?? DateTime.now());
@@ -105,6 +110,7 @@ class LibraryItem {
         'pagesTotal': pagesTotal,
         'volumesRead': volumesRead,
         'volumesTotal': volumesTotal,
+        'volumesOwn': ?volumesOwn,
         'volumeReadAt': volumeReadAt.map((k, v) => MapEntry(k, v.toIso8601String())),
         'rereadCount': rereadCount,
       };

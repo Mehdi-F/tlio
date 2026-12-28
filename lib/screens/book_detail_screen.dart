@@ -9,6 +9,7 @@ import '../services/book_service.dart';
 import '../shelf/pulled_book.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
+import '../widgets/ask_number.dart';
 import '../widgets/completion_celebration.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/library_edits.dart';
@@ -116,30 +117,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
   }
 
   Future<void> _editTotal() async {
-    final controller = TextEditingController(text: _total?.toString() ?? '');
-    final total = await showDialog<int>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        backgroundColor: context.colorSurface,
-        title: Text(context.tr(_total == null ? 'books.setTotal' : 'books.editTotal')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(helperText: context.tr('books.totalHint')),
-          onSubmitted: (v) => Navigator.of(dialog).pop(int.tryParse(v.trim())),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(), child: Text(context.tr('common.cancel'))),
-          FilledButton(
-            onPressed: () => Navigator.of(dialog).pop(int.tryParse(controller.text.trim())),
-            child: Text(context.tr('common.save')),
-          ),
-        ],
-      ),
+    final total = await askNumber(
+      context,
+      title: context.tr(_total == null ? 'books.setTotal' : 'books.editTotal'),
+      hint: context.tr('books.totalHint'),
+      initial: _total,
     );
-    // Not before the dialog is gone: it still uses it while closing.
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     if (total == null || total <= 0 || !mounted) return;
     final current = ensureAdded();
     setState(() => item = current.copyWith(pagesTotal: total));

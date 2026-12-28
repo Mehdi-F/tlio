@@ -26,10 +26,11 @@ A title is stored without its name or cover: only its id in the catalogue, and
 what the reader did with it. `LibraryItem` is the only place that reads and
 writes this format. A document that can't be read is skipped, the others show.
 
-Two number fields deserve a word:
+Three fields deserve a word:
 
 - `pagesTotal` is the number of pages of the reader's own edition. It wins over
   the catalogue's.
+- `volumesOwn` is the number of volumes of the reader's own edition, if they gave it.
 - `volumeReadAt` maps each volume read to its date. `volumesRead` is its size,
   written in the same operation so that they never disagree.
 
@@ -68,6 +69,21 @@ Marking a volume must not make its series jump to the top from under the finger:
 On the web, a Google window. On Android, the phone's own account window
 (`NativeGoogleSignIn`), which needs the app's signature to be declared in
 Firebase. If it can't open, the browser takes over, as before.
+
+## How many volumes
+
+The number the reader gave for their edition wins (`volumesOwn`). Otherwise
+`MangaService.volumesOut` looks, in this order:
+
+1. in `volumesOfParts`, for the parts of Pokémon Adventures, which no catalogue
+   counts;
+2. at AniList, which only knows the number once a series is over;
+3. at [MangaBaka](https://mangabaka.org/), which counts the volumes as they come
+   out. It is asked by AniList number, so there is no guessing from titles. Its
+   answer is kept two days, and it is credited in the settings, as it asks.
+
+A series that goes on (`ongoing`) is never finished, only caught up with: the shelf
+then keeps a place for the next volume.
 
 ## Google Books and its keys
 

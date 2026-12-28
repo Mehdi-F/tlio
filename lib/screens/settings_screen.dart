@@ -29,6 +29,13 @@ class SettingsScreen extends StatelessWidget {
           ]),
           _buildSection(context, context.tr('settings.data'), [
             _buildCacheTile(context),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                context.tr('settings.sources'),
+                style: TextStyle(color: context.colorTextSecondary, fontSize: 14),
+              ),
+            ),
           ]),
           _buildSection(context, context.tr('settings.account'), [
             _buildLogoutTile(context),

@@ -62,7 +62,7 @@ Future<ComparisonResult> computeFriendComparison({
   final friendVolumesRead = friendItems.where((i) => i.type == 'manga').fold<int>(0, (s, i) => s + (i.volumesRead ?? 0));
 
   bool isFinished(LibraryItem item, int? liveTotal) {
-    final total = item.type == 'manga' ? item.volumesTotal ?? liveTotal : item.pagesTotal ?? liveTotal;
+    final total = item.type == 'manga' ? item.volumesOwn ?? item.volumesTotal ?? liveTotal : item.pagesTotal ?? liveTotal;
     final read = item.type == 'manga' ? item.volumesRead : item.pagesRead;
     return total != null && (read ?? 0) >= total;
   }
@@ -75,7 +75,7 @@ Future<ComparisonResult> computeFriendComparison({
     try {
       if (mine.type == 'manga') {
         final details = await manga.getDetails(int.parse(mine.sourceId));
-        final total = mine.volumesTotal ?? details.volumes ?? 0;
+        final total = mine.volumesOwn ?? mine.volumesTotal ?? await manga.volumesOut(details) ?? 0;
         common[i] = CommonTitle(
           type: 'manga',
           sourceId: mine.sourceId,
@@ -109,7 +109,7 @@ Future<ComparisonResult> computeFriendComparison({
   await forEachBounded(myItems, 8, (item) async {
     try {
       final liveTotal = item.type == 'manga'
-          ? (await manga.getDetails(int.parse(item.sourceId))).volumes
+          ? await manga.finalVolumes(int.parse(item.sourceId))
           : (await book.getDetails(item.sourceId)).pageCount;
       if (isFinished(item, liveTotal)) myFinished++;
     } catch (_) {}
@@ -118,7 +118,7 @@ Future<ComparisonResult> computeFriendComparison({
   await forEachBounded(friendItems, 8, (item) async {
     try {
       final liveTotal = item.type == 'manga'
-          ? (await manga.getDetails(int.parse(item.sourceId))).volumes
+          ? await manga.finalVolumes(int.parse(item.sourceId))
           : (await book.getDetails(item.sourceId)).pageCount;
       if (isFinished(item, liveTotal)) friendFinished++;
     } catch (_) {}

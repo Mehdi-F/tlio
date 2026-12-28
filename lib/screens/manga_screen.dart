@@ -179,7 +179,7 @@ class _SeriesShelfState extends State<_SeriesShelf> with SingleTickerProviderSta
           ),
         ),
       ));
-    if (total != null && before.volumeReadAt.length < total && after.item.volumeReadAt.length >= total) {
+    if (total != null && !_info.ongoing && before.volumeReadAt.length < total && after.item.volumeReadAt.length >= total) {
       _celebrator.play(context, label: context.tr('celebrate.seriesCompleted'), coverUrl: _info.coverUrl);
     }
   }
@@ -187,10 +187,11 @@ class _SeriesShelfState extends State<_SeriesShelf> with SingleTickerProviderSta
   @override
   Widget build(BuildContext context) {
     final read = _read, total = _total;
-    final count = volumesShown(read, total), next = nextVolume(read, total);
+    final ongoing = _info.ongoing;
+    final count = volumesShown(read, total, ongoing: ongoing), next = nextVolume(read, total, ongoing: ongoing);
     return Shelf(
       label: _info.title,
-      trailing: volumesText(context, read.length, total),
+      trailing: volumesText(context, read.length, total, ongoing: ongoing),
       onTap: () => openItem(context, _item, _info),
       height: _height,
       shaded: !widget.first,
@@ -212,7 +213,7 @@ class _SeriesShelfState extends State<_SeriesShelf> with SingleTickerProviderSta
             builder: (context, i) => VolumeSpine(
               info: _info,
               number: i + 1,
-              total: total,
+              shown: count,
               read: read.contains(i + 1),
               next: i + 1 == next,
               size: Size(width, _height),

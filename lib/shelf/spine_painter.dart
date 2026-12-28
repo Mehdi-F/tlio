@@ -156,9 +156,6 @@ class SpinePainter extends CustomPainter {
 /// One volume of a manga. Side by side, the volumes of a series make up one
 /// picture, as some publishers do.
 class VolumePainter extends CustomPainter {
-  /// Volumes that share one picture.
-  static const perPicture = 12;
-
   final ui.Image? picture;
   final SpineColors colors;
 

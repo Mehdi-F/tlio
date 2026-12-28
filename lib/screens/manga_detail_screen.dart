@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import '../shelf/shelf.dart';
 import '../shelf/spine_book.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
+import '../widgets/ask_number.dart';
 import '../widgets/completion_celebration.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/library_edits.dart';
@@ -39,6 +42,7 @@ class MangaDetailScreen extends StatefulWidget {
 class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTickerProviderStateMixin, LibraryEdits {
   late final CompletionCelebrator _celebrator;
   MangaDetails? _details;
+  int? _volumesOut;
   bool _loadError = false;
 
   @override
@@ -64,7 +68,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
     if (_loadError) setState(() => _loadError = false);
     try {
       final details = await manga.getDetails(widget.anilistId);
-      if (mounted) setState(() => _details = details);
+      if (!mounted) return;
+      setState(() => _details = details);
+      final volumes = await manga.volumesOut(details);
+      if (mounted) setState(() => _volumesOut = volumes);
     } catch (_) {
       if (mounted) setState(() => _loadError = true);
     }
@@ -78,6 +85,29 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
         volumesTotal: _details?.volumes,
       );
 
+  TitleInfo? get _info {
+    final details = _details;
+    if (details == null) return widget.info;
+    return details.info.withTotal(_volumesOut ?? details.volumes ?? widget.info?.total);
+  }
+
+  Future<void> _editTotal(int? shown) async {
+    final total = await askNumber(
+      context,
+      title: context.tr(shown == null ? 'manga.setTotal' : 'manga.editTotal'),
+      hint: context.tr('manga.totalHint'),
+      initial: shown,
+    );
+    if (total != null && mounted) _setTotal(total);
+  }
+
+  /// 0 goes back to the catalogue's number.
+  void _setTotal(int total) {
+    final current = ensureAdded(), own = total > 0 ? total : null;
+    setState(() => item = current.copyWith(volumesOwn: () => own));
+    save(library.setVolumesOwn(uid: uid, docId: current.docId, volumes: own));
+  }
+
   /// Here each volume counts for itself, unlike on the shelf: this is where
   /// one puts a mistake right.
   void _toggle(int volume) {
@@ -90,11 +120,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
       volumes: after.changes,
       volumesRead: after.item.volumesRead!,
     ));
-    // AniList only fills in `volumes` once a series has finished publishing,
-    // so a known total read in full means the series is done for good — the
-    // same bar Showtime uses (ended *and* fully watched), not just "caught up".
-    final total = _details?.volumes;
-    if (total != null && before < total && after.item.volumeReadAt.length >= total) {
+    // Done for good, not just caught up: the same bar as Showtime, where a
+    // series must have ended and be fully watched.
+    final info = _info, total = totalCount(after.item, info);
+    if (total != null && !(info?.ongoing ?? true) && before < total && after.item.volumeReadAt.length >= total) {
       _celebrator.play(context, label: context.tr('celebrate.seriesCompleted'), coverUrl: _details?.coverUrl);
     }
   }
@@ -102,7 +131,8 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final details = _details, item = this.item;
-    final info = details?.info ?? widget.info, total = info?.total;
+    final info = _info, ongoing = info?.ongoing ?? false;
+    final total = item == null || info == null ? info?.total : totalCount(item, info);
     final read = item?.volumeReadAt.length ?? 0;
 
     return TitlePage(
@@ -117,13 +147,35 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
           _loadError ? LoadFailed(onRetry: _load) : const SizedBox(height: 120)
         else ...[
           const SizedBox(height: 12),
-          Text(
-            volumesText(context, read, total),
-            textAlign: TextAlign.center,
-            style: displayStyle(24, color: context.colorAccent),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(width: 48),
+              Flexible(
+                child: Text(
+                  volumesText(context, read, total, ongoing: ongoing),
+                  textAlign: TextAlign.center,
+                  style: displayStyle(24, color: context.colorAccent),
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.edit_outlined, size: 19, color: context.colorTextSecondary),
+                tooltip: context.tr(total == null ? 'manga.setTotal' : 'manga.editTotal'),
+                onPressed: () => _editTotal(total),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          _VolumeWall(info: details.info, item: item, total: total, onTap: _toggle),
+          _VolumeWall(info: info!, item: item, total: total, onTap: _toggle),
+          // Over, but nobody knows with which volume: the reader may.
+          if (total == null && !ongoing && read > 0) ...[
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton(
+                onPressed: () => _setTotal(item!.volumeReadAt.keys.map(int.tryParse).nonNulls.fold(0, math.max)),
+                child: Text(context.tr('manga.wasLast')),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           const PutBack(),
           if (details.description.isNotEmpty) ...[
@@ -153,7 +205,8 @@ class _VolumeWall extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final read = {...?item?.volumeReadAt.keys.map(int.tryParse).nonNulls};
-    final count = volumesShown(read, total), next = nextVolume(read, total);
+    final ongoing = info.ongoing;
+    final count = volumesShown(read, total, ongoing: ongoing), next = nextVolume(read, total, ongoing: ongoing);
     // As wide as the screen, like every other shelf.
     final width = MediaQuery.sizeOf(context).width;
     final room = width - 2 * shelfMargin + _gap;
@@ -179,7 +232,7 @@ class _VolumeWall extends StatelessWidget {
                       VolumeSpine(
                         info: info,
                         number: n,
-                        total: total,
+                        shown: count,
                         read: read.contains(n),
                         next: n == next,
                         size: size,

@@ -209,6 +209,67 @@ void main() {
       await close(tester);
     });
 
+    Future<FakeLibraryService> openTab(WidgetTester tester, FakeCatalogue catalogue, {int id = 2, int read = 3}) async {
+      final library = FakeLibraryService([series(id, read: read)]);
+      await start(tester, sampleApp(library: library, catalogue: catalogue));
+      await tester.tap(find.text('Manga'));
+      await settle(tester);
+      return library;
+    }
+
+    testWidgets('a series that goes on has a place for every volume out', (tester) async {
+      await openTab(tester, FakeCatalogue()..published[2] = 6);
+      expect(find.text('3 tomes sur 6 parus'), findsOneWidget);
+      expect(find.bySemanticsLabel('Atelier Zéro, Tome 6, à lire'), findsOneWidget);
+      expect(find.bySemanticsLabel('Atelier Zéro, Tome 7, à lire'), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('having caught up is not having finished', (tester) async {
+      final library = await openTab(tester, FakeCatalogue()..published[2] = 4);
+      await tester.tap(find.bySemanticsLabel('Atelier Zéro, Tome 4, à lire'));
+      await settle(tester, 6);
+      expect(library.item('manga_2').volumesRead, 4);
+      expect(find.text('Série terminée'), findsNothing);
+      // The bookshop may be ahead of the catalogue.
+      expect(find.bySemanticsLabel('Atelier Zéro, Tome 5, à lire'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a slow count does not hold the shelf back', (tester) async {
+      final catalogue = FakeCatalogue()
+        ..published[2] = 6
+        ..countDelay = const Duration(seconds: 4);
+      await openTab(tester, catalogue);
+      expect(find.text('3 tomes lus'), findsOneWidget);
+      await settle(tester, 40);
+      expect(find.text('3 tomes sur 6 parus'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('when nobody knows, the reader says which volume was the last, and can change their mind', (tester) async {
+      final library = await openTab(tester, FakeCatalogue()..ongoing.clear());
+      await tester.tap(find.text('3 tomes lus'));
+      await settle(tester);
+      await tester.tap(find.text("C'était le dernier tome"));
+      await settle(tester);
+      expect(library.item('manga_2').volumesOwn, 3);
+      expect(find.text('3 tomes sur 3'), findsWidgets);
+      await tester.tap(find.byTooltip('Changer le nombre de tomes'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), '5');
+      await tester.tap(find.text('Enregistrer'));
+      await settle(tester);
+      expect(library.item('manga_2').volumesOwn, 5);
+      await tester.tap(find.byTooltip('Changer le nombre de tomes'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('Enregistrer'));
+      await settle(tester);
+      expect(library.item('manga_2').volumesOwn, isNull);
+      await close(tester);
+    });
+
     testWidgets('the shelf opens the series, where each volume counts alone', (tester) async {
       final library = FakeLibraryService([series(1, read: 2)]);
       await start(tester, sampleApp(library: library));

@@ -68,6 +68,12 @@ class LibraryService {
     return _libraryRef(uid).doc(docId).update({'pagesTotal': pagesTotal});
   }
 
+  /// The number of volumes of the reader's own edition, or null to go by the
+  /// catalogue.
+  Future<void> setVolumesOwn({required String uid, required String docId, required int? volumes}) {
+    return _libraryRef(uid).doc(docId).update({'volumesOwn': volumes ?? FieldValue.delete()});
+  }
+
   /// Records volumes as read on a date, or unrecords them (null).
   /// [volumesRead] is the resulting count: all of it goes in the same write,
   /// so that they can't drift apart.

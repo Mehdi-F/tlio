@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../config/anilist_config.dart';
 import '../config/constants.dart';
 import '../exceptions/app_exception.dart';
+import '../logic/volumes_of_parts.dart';
 import '../models/manga_models.dart';
 import 'api_cache.dart';
 
@@ -43,7 +44,8 @@ class MangaService {
     }
   }
 
-  static String _detailsKey(int id) => 'al:details:$id';
+  // Counted up when the answer has to hold something more.
+  static String _detailsKey(int id) => 'al:details2:$id';
 
   /// Gets every title of a library ready with as few requests as possible.
   ///
@@ -96,6 +98,7 @@ class MangaService {
         coverImage { large color }
         bannerImage
         description(asHtml: false)
+        status
         volumes
         chapters
         genres
@@ -138,6 +141,49 @@ class MangaService {
       _cache.drop(key);
       throw AniListException('Get manga details: unreadable answer ($e)');
     }
+  }
+
+  /// How many volumes of [manga] are out, or null if nobody knows. Never
+  /// fails.
+  ///
+  /// AniList only fills the number in once a series is over, and not even
+  /// then for those it splits into parts. MangaBaka follows several
+  /// catalogues, knows the series by their AniList numbers, and counts the
+  /// volumes as they come out.
+  Future<int?> volumesOut(MangaDetails manga) async {
+    if (volumesOfParts[manga.id] ?? manga.volumes case final known?) return known;
+    try {
+      final body = await _cache.get(
+        'mb:volumes:${manga.id}',
+        freshFor: const Duration(days: 2),
+        fetch: () async => jsonEncode({'volumes': await _askMangaBaka(manga.id)}),
+      );
+      return (jsonDecode(body) as Map<String, dynamic>)['volumes'] as int?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The number of volumes of a series that is over, or null: it isn't, or
+  /// nobody knows.
+  Future<int?> finalVolumes(int id) async {
+    final details = await getDetails(id);
+    return details.ongoing ? null : volumesOut(details);
+  }
+
+  Future<int?> _askMangaBaka(int id) async {
+    final response =
+        await _client.get(Uri.parse('https://api.mangabaka.org/v1/source/anilist/$id')).timeout(_requestTimeout);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw AniListException('MangaBaka failed', statusCode: response.statusCode);
+    }
+    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    for (final series in (json['data'] as Map<String, dynamic>?)?['series'] as List<dynamic>? ?? const []) {
+      final volumes = int.tryParse('${(series as Map<String, dynamic>)['final_volume']}');
+      if (volumes != null && volumes > 0) return volumes;
+    }
+    return null;
   }
 
   static const _discoverQuery = r'''

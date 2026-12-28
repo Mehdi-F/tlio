@@ -49,8 +49,9 @@ web build starts with Open Library.
 
 ## Manga
 
-`VolumePainter` spreads AniList's wide picture of a series over its volumes, twelve
-at most: long series go through it again. Without one, the cover is used.
+`VolumePainter` spreads AniList's wide picture of a series over its volumes, or its
+cover when it has none. Always whole pictures (`pictureSlot`): a series of sixty
+volumes repeats it every twelve or so.
 
 ## A book off its shelf
 

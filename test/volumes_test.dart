@@ -1,10 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tlio/logic/volumes.dart';
+import 'package:tlio/logic/progress.dart';
 
 import '../test_screens/harness.dart' show series;
 
 void main() {
   final now = DateTime(2026, 12, 28);
+
+  test('caught up with a series that goes on, one has not finished it', () {
+    const over = TitleInfo(title: 'x', coverUrl: null, total: 4);
+    const goingOn = TitleInfo(title: 'x', coverUrl: null, total: 4, ongoing: true);
+    expect(isFinished(series(1, read: 4), over), isTrue);
+    expect(isFinished(series(1, read: 4), goingOn), isFalse);
+    expect(totalCount(series(1, read: 4).copyWith(volumesOwn: () => 6), over), 6);
+  });
 
   test('an unread volume brings along those skipped just before it', () {
     expect(volumesTouched(series(1, read: 7), 9, now), {8: now, 9: now});
@@ -28,5 +37,22 @@ void main() {
     expect(volumesShown({1, 2, 3}, 2), 3);
     expect(nextVolume({1, 2}, 2), isNull);
     expect(nextVolume({1, 2}, null), 3);
+    expect(volumesShown({1, 2}, 26, ongoing: true), 26);
+    expect(volumesShown({for (var i = 1; i <= 26; i++) i}, 26, ongoing: true), 27);
+    expect(nextVolume({for (var i = 1; i <= 26; i++) i}, 26, ongoing: true), 27);
+  });
+
+  test('pictures are always whole, whatever the number of volumes', () {
+    for (var shown = 1; shown <= 130; shown++) {
+      final counts = <int>[];
+      for (var n = 1; n <= shown; n++) {
+        final slot = pictureSlot(n, shown);
+        if (slot.index == 0) counts.add(slot.count);
+        expect(slot.index, lessThan(slot.count));
+        expect(slot.count, lessThanOrEqualTo(14));
+      }
+      expect(counts.fold(0, (a, b) => a + b), shown, reason: '$shown');
+    }
+    expect(pictureSlot(3, 3), (index: 2, count: 3));
   });
 }

@@ -42,8 +42,17 @@ class MangaDetails {
   final String? bannerUrl;
   final String? color;
 
-  TitleInfo get info =>
-      TitleInfo(title: title, coverUrl: coverUrl, total: volumes, bannerUrl: bannerUrl, color: color);
+  /// More volumes are to come, whether soon (RELEASING) or not (HIATUS).
+  final bool ongoing;
+
+  TitleInfo get info => TitleInfo(
+        title: title,
+        coverUrl: coverUrl,
+        total: volumes,
+        ongoing: ongoing,
+        bannerUrl: bannerUrl,
+        color: color,
+      );
 
   MangaDetails({
     required this.id,
@@ -55,6 +64,7 @@ class MangaDetails {
     required this.genres,
     this.bannerUrl,
     this.color,
+    this.ongoing = false,
   });
 
   factory MangaDetails.fromJson(Map<String, dynamic> json) {
@@ -69,6 +79,7 @@ class MangaDetails {
       chapters: json['chapters'] as int?,
       genres: (json['genres'] as List<dynamic>? ?? []).cast<String>(),
       bannerUrl: json['bannerImage'] as String?,
+      ongoing: const {'RELEASING', 'HIATUS', 'NOT_YET_RELEASED'}.contains(json['status']),
       color: cover?['color'] as String?,
     );
   }

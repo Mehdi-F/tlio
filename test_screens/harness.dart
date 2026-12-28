@@ -142,6 +142,10 @@ class FakeLibraryService implements LibraryService {
       _edit(docId, (i) => i.copyWith(pagesTotal: pagesTotal));
 
   @override
+  Future<void> setVolumesOwn({required String uid, required String docId, required int? volumes}) =>
+      _edit(docId, (i) => i.copyWith(volumesOwn: () => volumes));
+
+  @override
   Future<void> markVolumes({
     required String uid,
     required String docId,
@@ -250,16 +254,29 @@ class FakeCatalogue {
           'cimes': ('Les Cimes bleues', 'Anonyme', 64, 'Comics & Graphic Novels'),
         },
         manga = const {1: ('Vents du Nord', 12, null), 2: ('Atelier Zéro', null, null)},
+        ongoing = {2},
+        published = {},
         pictures = false;
 
   FakeCatalogue.sample()
       : books = sampleBooks,
         manga = sampleManga,
+        ongoing = {13, 16},
+        published = {13: 26, 16: 5},
         pictures = true;
 
   final Map<String, BookData> books;
   final Map<int, SeriesData> manga;
   final bool pictures;
+
+  /// Series with volumes to come.
+  final Set<int> ongoing;
+
+  /// What MangaBaka knows: volumes out so far.
+  final Map<int, int> published;
+
+  /// How long MangaBaka takes.
+  Duration countDelay = Duration.zero;
 
   /// Titles Google can't give at the moment.
   final failing = <String>{};
@@ -292,6 +309,7 @@ class FakeCatalogue {
       'id': id,
       'title': {'romaji': title},
       'volumes': volumes,
+      'status': ongoing.contains(id) ? 'RELEASING' : 'FINISHED',
       'coverImage': {'large': pictures ? 'https://covers.test/${fileOf(title)}.jpg' : null, 'color': '#a9446b'},
       'bannerImage': picture == null ? null : 'https://covers.test/fresque-$picture.jpg',
       'description': 'Un court résumé.',
@@ -310,6 +328,18 @@ class FakeCatalogue {
       return json({'data': {'Page': {'media': [for (final id in ids) _series(id)]}}});
     }
     final id = request.url.pathSegments.last;
+    if (request.url.host == 'api.mangabaka.org') {
+      if (countDelay > Duration.zero) await Future<void>.delayed(countDelay);
+      final volumes = published[int.parse(id)];
+      return json({
+        'status': 200,
+        'data': {
+          'series': [
+            {'title': 'x', 'final_volume': volumes == null ? null : '$volumes'},
+          ],
+        },
+      });
+    }
     if (id == 'volumes') {
       // Each section of Explorer gets its own few books.
       final all = books.keys.toList(), start = stableHash(request.url.query) % all.length;

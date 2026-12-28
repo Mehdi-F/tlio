@@ -49,7 +49,7 @@ Future<YearRecap> computeYearRecap({
       mangaVolumesRead += item.volumeReadAt.values.where((d) => d.year == year).length;
       if ((item.lastActivityAt ?? item.addedAt).year != year) continue;
       try {
-        final total = item.volumesTotal ?? (await mangaService.getDetails(int.parse(item.sourceId))).volumes;
+        final total = item.volumesOwn ?? item.volumesTotal ?? await mangaService.finalVolumes(int.parse(item.sourceId));
         if (total != null && (item.volumesRead ?? 0) >= total) titlesFinished++;
       } catch (_) {}
     } else {

@@ -12,7 +12,8 @@ You sign in with a Google account. Only the accounts listed in the Firestore
 rules can use it. The library is stored in Firebase, so the site and the phone
 always show the same thing. Books come from
 [Google Books](https://developers.google.com/books), manga from
-[AniList](https://anilist.co/). The app is in French and English.
+[AniList](https://anilist.co/), and volume counts from
+[MangaBaka](https://mangabaka.org/). The app is in French and English.
 
 ## What it does
 

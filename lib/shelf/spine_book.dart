@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../logic/progress.dart';
+import '../logic/volumes.dart';
 import '../models/library_item.dart';
 import '../theme/app_theme.dart';
 import 'cover.dart';
@@ -139,8 +140,8 @@ class VolumeSpine extends StatelessWidget {
   final TitleInfo info;
   final int number;
 
-  /// Null when the series isn't over: nobody knows how many there will be.
-  final int? total;
+  /// How many stand on the shelf.
+  final int shown;
   final bool read;
 
   /// The one to read next.
@@ -153,7 +154,7 @@ class VolumeSpine extends StatelessWidget {
     super.key,
     required this.info,
     required this.number,
-    required this.total,
+    required this.shown,
     required this.read,
     required this.next,
     required this.size,
@@ -161,19 +162,10 @@ class VolumeSpine extends StatelessWidget {
     required this.onTap,
   });
 
-  /// Volumes sharing the picture [number] is part of. Long series go through
-  /// it again and again: stretched over sixty volumes, there would be nothing
-  /// to see.
-  static ({int index, int count}) slot(int number, int? total) {
-    const n = VolumePainter.perPicture;
-    if (total != null && total <= n + 2) return (index: number - 1, count: total);
-    return (index: (number - 1) % n, count: n);
-  }
-
   @override
   Widget build(BuildContext context) {
     final wall = context.colorBackground;
-    final place = slot(number, total);
+    final place = pictureSlot(number, shown);
     return Semantics(
       button: true,
       label: semanticLabel,
