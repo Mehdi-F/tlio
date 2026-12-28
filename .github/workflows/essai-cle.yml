@@ -1,0 +1,21 @@
+name: Books key check
+on:
+  push:
+    branches: [etagere]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: |
+          u="https://www.googleapis.com/books/v1/volumes?q=germinal+zola"
+          a=$(grep -oE 'AIza[A-Za-z0-9_-]+' android/app/google-services.json | head -1)
+          w=$(grep -A2 'FirebaseOptions web = ' lib/firebase_options.dart | grep -oE 'AIza[A-Za-z0-9_-]+')
+          o=$(grep -A2 'FirebaseOptions android = ' lib/firebase_options.dart | grep -oE 'AIza[A-Za-z0-9_-]+')
+          for n in a w o; do k=${!n}; for i in 1 2 3; do echo "KEY $n $(curl -s "$u&startIndex=$i&key=$k" | tr -d '\n' | grep -oE '"totalItems": *[0-9]+|"message": *"[^"]{0,110}|"reason": *"[^"]*"' | sed -E 's/AIza[A-Za-z0-9_-]+/…/g' | head -3 | tr '\n' ' ')"; done; done
+          [ "$a" = "$o" ] && echo "KEY same android key in both files"
+          b='${{ secrets.GOOGLE_BOOKS_API_KEY_ANDROID }}'; echo "KEY secret present: $([ -n "$b" ] && echo yes || echo no)"
