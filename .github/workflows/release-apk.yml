@@ -6,7 +6,7 @@ name: Android APK
 # the repository see it.
 on:
   push:
-    branches: [main, etagere]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
