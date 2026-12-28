@@ -22,6 +22,7 @@ import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
 import 'shelf/cover.dart';
 import 'shelf/launch_intro.dart';
+import 'utils/account_name.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -76,7 +77,14 @@ class TlioApp extends StatelessWidget {
               value: (Theme.of(context).brightness == Brightness.dark
                       ? SystemUiOverlayStyle.light
                       : SystemUiOverlayStyle.dark)
-                  .copyWith(statusBarColor: Colors.transparent),
+                  .copyWith(
+                statusBarColor: Colors.transparent,
+                // The wall goes down behind the phone's own buttons too.
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarContrastEnforced: false,
+                systemNavigationBarIconBrightness:
+                    Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+              ),
               child: child!,
             ),
             home: const LaunchIntro(isReady: _isReady, child: AuthGate()),
@@ -108,7 +116,7 @@ class AuthGate extends StatelessWidget {
     return _SignedInSession(
       key: ValueKey(user.uid),
       uid: user.uid,
-      displayName: user.displayName,
+      displayName: accountName(user),
       email: user.email,
       photoUrl: user.photoURL,
     );

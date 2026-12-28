@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../logic/progress.dart';
+import '../shelf/cover_sources.dart';
 import '../utils/html_utils.dart';
 
 String? _isbnFrom(Map<String, dynamic> info) {
@@ -12,24 +13,25 @@ String? _isbnFrom(Map<String, dynamic> info) {
   return null;
 }
 
-/// Google Books' cover CDN never sends CORS headers, so on Flutter web the
-/// image request succeeds at the network level but the browser blocks the
-/// response from being read — covers silently fail to render. Open
-/// Library's cover CDN does support CORS, so web prefers it (by ISBN) and
-/// falls back to Google's thumbnail — which still works fine natively on
-/// Android, where CORS doesn't apply.
-String? _coverUrl(Map<String, dynamic>? images, String? isbn) {
-  final googleUrl = (images?['thumbnail'] as String?)
-      ?.replaceFirst('http://', 'https://')
-      // Google draws a curled corner on them otherwise.
-      .replaceAll('&edge=curl', '');
-  if (kIsWeb && isbn != null) {
-    // Without this, a cover it doesn't have comes back as a blank image
-    // instead of an error, and hides our own.
-    return 'https://covers.openlibrary.org/b/isbn/$isbn-L.jpg?default=false';
-  }
-  return googleUrl;
+/// The cover of a volume, as large as Google has it.
+///
+/// The address it gives in its answers is that of a thumbnail 128 pixels
+/// wide, blurry on any phone. This one gives up to the size asked for, and
+/// the thumbnail when there is nothing better.
+///
+/// Browsers can't read Google's covers from another site, but they can read
+/// Open Library's: the web build takes those, by ISBN, when there is one.
+String? _coverUrl(String id, Map<String, dynamic>? images, String? isbn) {
+  if (kIsWeb && isbn != null) return openLibraryCover(isbn);
+  if (images?['thumbnail'] == null) return null;
+  final google = 'https://books.google.com/books/publisher/content/images/frontcover/$id?fife=w600-h900&source=gbs_api';
+  if (isbn != null) CoverSources.offer(google, openLibraryCover(isbn));
+  return google;
 }
+
+// Without `default=false`, a cover it doesn't have comes back as a blank
+// image instead of an error, and hides our own.
+String openLibraryCover(String isbn) => 'https://covers.openlibrary.org/b/isbn/$isbn-L.jpg?default=false';
 
 List<String> _isbnsFrom(Map<String, dynamic> info) {
   final identifiers = (info['industryIdentifiers'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
@@ -66,7 +68,7 @@ class BookSearchResult {
       id: json['id'] as String,
       title: info['title'] as String? ?? 'Sans titre',
       authors: (info['authors'] as List<dynamic>? ?? []).cast<String>(),
-      thumbnailUrl: _coverUrl(images, _isbnFrom(info)),
+      thumbnailUrl: _coverUrl(json['id'] as String, images, _isbnFrom(info)),
       isbns: _isbnsFrom(info),
     );
   }
@@ -114,7 +116,7 @@ class BookDetails {
       authors: (info['authors'] as List<dynamic>? ?? []).cast<String>(),
       description: stripHtml(info['description'] as String? ?? ''),
       pageCount: (info['pageCount'] as num?)?.toInt(),
-      thumbnailUrl: _coverUrl(images, _isbnFrom(info)),
+      thumbnailUrl: _coverUrl(json['id'] as String, images, _isbnFrom(info)),
       categories: (info['categories'] as List<dynamic>? ?? []).cast<String>(),
     );
   }
