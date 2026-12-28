@@ -86,16 +86,17 @@ class FakeLibraryService implements LibraryService {
       _write([for (final i in items) i.docId == docId ? edit(i) : i]);
 
   @override
-  Stream<List<LibraryItem>> watchLibrary(String uid) async* {
-    listeners++;
-    try {
-      if (firstSnapshot != null) await firstSnapshot;
-      yield items;
-      yield* _updates.stream;
-    } finally {
-      listeners--;
-    }
-  }
+  Stream<List<LibraryItem>> watchLibrary(String uid) => Stream.multi((controller) async {
+        listeners++;
+        StreamSubscription<List<LibraryItem>>? updates;
+        controller.onCancel = () {
+          listeners--;
+          updates?.cancel();
+        };
+        if (firstSnapshot != null) await firstSnapshot;
+        controller.add(items);
+        updates = _updates.stream.listen(controller.add);
+      });
 
   @override
   ({LibraryItem item, Future<void> saved}) addToLibrary({

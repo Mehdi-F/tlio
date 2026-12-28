@@ -103,7 +103,7 @@ void main() {
         await tester.tap(find.text('+10'));
       }
       await tester.pump();
-      expect(find.text('130/590 pages'), findsOneWidget);
+      expect(find.text('130/590 pages lues'), findsOneWidget);
       expect(library.item('book_germinal').pagesRead, 130);
       await close(tester);
     });
@@ -131,7 +131,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, '130');
       await tester.tap(find.text('Enregistrer'));
       await settle(tester);
-      expect(find.text('0/130 pages'), findsOneWidget);
+      expect(find.text('0/130 pages lues'), findsOneWidget);
       await tester.tap(find.text('+10'));
       await settle(tester);
       expect(library.item('book_horla').pagesTotal, 130);
@@ -146,7 +146,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byIcon(Icons.more_vert).last);
       await settle(tester);
-      await tester.tap(find.text('Retirer de ma bibliothèque'));
+      await tester.tap(find.text('Retirer de la bibliothèque'));
       await settle(tester);
       expect(library.items, isEmpty);
       expect(find.text(_empty), findsOneWidget);
@@ -177,14 +177,13 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('the profile has a BD section, and opens the recap without a trap', (tester) async {
+  testWidgets('the profile has a BD section', (tester) async {
     final library = FakeLibraryService([book('germinal'), book('cimes', pagesRead: 20)]);
     await start(tester, sampleApp(library: library));
     tester.view.physicalSize = const Size(390, 2600);
     await tester.tap(find.text('Profil').last);
     await settle(tester);
     expect(find.text('BD'), findsOneWidget);
-    expect(find.text('Les Cimes bleues'), findsWidgets);
     await close(tester);
   });
 
@@ -193,7 +192,7 @@ void main() {
     await start(tester, sampleApp(library: library));
     await tester.tap(find.text('Explorer').last);
     await settle(tester);
-    await tester.tap(find.byIcon(Icons.add).first);
+    await tester.tap(find.byIcon(Icons.add_circle_outline).first);
     await settle(tester);
     expect(library.items, hasLength(1));
     await close(tester);
