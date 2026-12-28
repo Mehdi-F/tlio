@@ -1,51 +1,29 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show min;
 import 'package:http/http.dart' as http;
 import '../config/anilist_config.dart';
 import '../config/constants.dart';
 import '../exceptions/app_exception.dart';
 import '../models/manga_models.dart';
-import 'response_cache.dart';
+import 'api_cache.dart';
 
 class MangaService {
   final http.Client _client;
-  final _diskCache = ResponseCache(
-    name: 'anilist_cache',
-    ttl: AppConstants.cacheTtl,
-    legacyPrefsPrefix: 'anilist_cache:',
-  );
+  final ApiCache _cache;
 
-  MangaService({http.Client? client}) : _client = client ?? http.Client();
+  MangaService({http.Client? client, ApiCache? cache})
+      : _client = client ?? http.Client(),
+        _cache = cache ?? ApiCache();
 
   static const _requestTimeout = AppConstants.requestTimeout;
+  static const _detailsFreshFor = Duration(days: 1);
 
-  final Map<String, Future<String>> _memoryCache = {};
+  /// AniList's limit for one page of results.
+  static const _batchSize = 50;
 
-  void clearCache() {
-    _memoryCache.clear();
-    unawaited(_diskCache.clear());
-  }
+  Future<void> clearCache() => _cache.clear();
 
-  Future<String> _cachedQuery(String cacheKey, String query, Map<String, dynamic> variables, String errorLabel) {
-    final existing = _memoryCache[cacheKey];
-    if (existing != null) return existing;
-    final future = _fetchQuery(cacheKey, query, variables, errorLabel).catchError((Object e, StackTrace st) {
-      _memoryCache.remove(cacheKey);
-      throw e;
-    });
-    _memoryCache[cacheKey] = future;
-    return future;
-  }
-
-  Future<String> _fetchQuery(
-    String cacheKey,
-    String query,
-    Map<String, dynamic> variables,
-    String errorLabel,
-  ) async {
-    final fresh = await _diskCache.readFresh(cacheKey);
-    if (fresh != null) return fresh;
-
+  Future<Map<String, dynamic>> _query(String query, Map<String, dynamic> variables, String errorLabel) async {
     try {
       final response = await _client
           .post(
@@ -57,14 +35,45 @@ class MangaService {
       if (response.statusCode != 200) {
         throw AniListException('$errorLabel failed', statusCode: response.statusCode);
       }
-      unawaited(_diskCache.write(cacheKey, response.body));
-      return response.body;
+      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    } on AniListException {
+      rethrow;
     } catch (e) {
-      // A stale copy still opens the title, which beats an outright failure.
-      final stale = await _diskCache.readStale(cacheKey);
-      if (stale != null) return stale;
-      if (e is AniListException) rethrow;
       throw AniListException('$errorLabel failed: $e');
+    }
+  }
+
+  static String _detailsKey(int id) => 'al:details:$id';
+
+  /// Gets every title of a library ready with as few requests as possible.
+  ///
+  /// AniList only allows a few dozen requests a minute, so asking for each
+  /// series on its own left part of a large library without titles. Returns
+  /// once the ones never seen before are there; older ones are refreshed in
+  /// the background.
+  Future<void> prefetch(Iterable<int> ids) async {
+    final byKey = {for (final id in ids) _detailsKey(id): id};
+    final found = await _cache.warm(byKey.keys, freshFor: _detailsFreshFor);
+    for (final batch in _batches([for (final k in found.stale) byKey[k]!])) {
+      _cache.refreshLater(() => _fetchBatch(batch));
+    }
+    await Future.wait([
+      for (final batch in _batches([for (final k in found.missing) byKey[k]!]))
+        // A failed batch isn't the end: getDetails asks for its titles again.
+        _fetchBatch(batch).catchError((Object _) {}),
+    ]);
+  }
+
+  static Iterable<List<int>> _batches(List<int> ids) sync* {
+    for (var i = 0; i < ids.length; i += _batchSize) {
+      yield ids.sublist(i, min(i + _batchSize, ids.length));
+    }
+  }
+
+  Future<void> _fetchBatch(List<int> ids) async {
+    final json = await _query(_batchQuery, {'ids': ids}, 'Get manga details');
+    for (final media in json['data']?['Page']?['media'] as List<dynamic>? ?? const []) {
+      _cache.put(_detailsKey((media as Map<String, dynamic>)['id'] as int), jsonEncode(media));
     }
   }
 
@@ -81,9 +90,7 @@ class MangaService {
     }
   ''';
 
-  static const _detailsQuery = r'''
-    query ($id: Int) {
-      Media(id: $id, type: MANGA) {
+  static const _detailsFields = '''
         id
         title { romaji english }
         coverImage { large }
@@ -91,31 +98,45 @@ class MangaService {
         volumes
         chapters
         genres
+  ''';
+
+  static const _detailsQuery = '''
+    query (\$id: Int) {
+      Media(id: \$id, type: MANGA) { $_detailsFields }
+    }
+  ''';
+
+  static const _batchQuery = '''
+    query (\$ids: [Int]) {
+      Page(page: 1, perPage: 50) {
+        media(id_in: \$ids, type: MANGA) { $_detailsFields }
       }
     }
   ''';
 
   /// Search is not cached, same rationale as `BookService.search`.
-  Future<List<MangaSearchResult>> search(String query) async {
-    final response = await _client
-        .post(
-          Uri.parse(AniListConfig.endpoint),
-          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-          body: jsonEncode({'query': _searchQuery, 'variables': {'search': query}}),
-        )
-        .timeout(_requestTimeout);
-    if (response.statusCode != 200) {
-      throw AniListException('Search failed', statusCode: response.statusCode);
-    }
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
-    final media = body['data']?['Page']?['media'] as List<dynamic>? ?? [];
-    return media.map((m) => MangaSearchResult.fromJson(m as Map<String, dynamic>)).toList();
-  }
+  Future<List<MangaSearchResult>> search(String query) async =>
+      _results(await _query(_searchQuery, {'search': query}, 'Search'));
+
+  static List<MangaSearchResult> _results(Map<String, dynamic> json) => [
+        for (final m in json['data']?['Page']?['media'] as List<dynamic>? ?? const [])
+          MangaSearchResult.fromJson(m as Map<String, dynamic>),
+      ];
 
   Future<MangaDetails> getDetails(int id) async {
-    final body = await _cachedQuery('details:$id', _detailsQuery, {'id': id}, 'Get manga details');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    return MangaDetails.fromJson(decoded['data']?['Media'] as Map<String, dynamic>);
+    final key = _detailsKey(id);
+    final body = await _cache.get(key, freshFor: _detailsFreshFor, fetch: () async {
+      final json = await _query(_detailsQuery, {'id': id}, 'Get manga details');
+      final media = json['data']?['Media'];
+      if (media == null) throw AniListException('Unknown manga $id');
+      return jsonEncode(media);
+    });
+    try {
+      return MangaDetails.fromJson(jsonDecode(body) as Map<String, dynamic>);
+    } catch (e) {
+      _cache.drop(key);
+      throw AniListException('Get manga details: unreadable answer ($e)');
+    }
   }
 
   static const _discoverQuery = r'''
@@ -132,9 +153,11 @@ class MangaService {
   ''';
 
   Future<List<MangaSearchResult>> discover({required String sort}) async {
-    final body = await _cachedQuery('discover:$sort', _discoverQuery, {'sort': [sort]}, 'Discover manga');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    final media = decoded['data']?['Page']?['media'] as List<dynamic>? ?? [];
-    return media.map((m) => MangaSearchResult.fromJson(m as Map<String, dynamic>)).toList();
+    final body = await _cache.get(
+      'al:discover:$sort',
+      freshFor: const Duration(hours: 12),
+      fetch: () async => jsonEncode(await _query(_discoverQuery, {'sort': [sort]}, 'Discover manga')),
+    );
+    return _results(jsonDecode(body) as Map<String, dynamic>);
   }
 }

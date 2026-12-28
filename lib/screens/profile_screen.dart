@@ -1,20 +1,17 @@
-import 'dart:async';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../config/constants.dart';
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
 import '../logic/reading_goal.dart';
 import '../models/library_item.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
-import '../services/book_service.dart';
+import '../providers/settings_provider.dart';
+import '../providers/titles_provider.dart';
 import '../services/link_service.dart';
-import '../services/manga_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/concurrency.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/surprise_me_sheet.dart';
@@ -26,28 +23,12 @@ import 'year_recap_screen.dart';
 
 class _Resolved {
   final LibraryItem item;
-  final String title;
-  final String? coverUrl;
-  // Live-fetched total, used as a fallback when item.pagesTotal/volumesTotal
-  // wasn't captured at add time (e.g. added before details had resolved) —
-  // same rationale as books_screen's _isFinished.
-  final int? liveTotal;
+  final TitleInfo info;
 
-  _Resolved({required this.item, required this.title, required this.coverUrl, this.liveTotal});
+  _Resolved(this.item, this.info);
 
+  String? get coverUrl => info.coverUrl;
   DateTime get recency => item.lastActivityAt ?? item.addedAt;
-
-  _Resolved withItem(LibraryItem next) =>
-      _Resolved(item: next, title: title, coverUrl: coverUrl, liveTotal: liveTotal);
-
-  bool get isFinished {
-    if (item.type == 'manga') {
-      final total = item.volumesTotal ?? liveTotal;
-      return total != null && (item.volumesRead ?? 0) >= total;
-    }
-    final total = item.pagesTotal ?? liveTotal;
-    return total != null && (item.pagesRead ?? 0) >= total;
-  }
 }
 
 class ProfileScreen extends StatelessWidget {
@@ -55,120 +36,33 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<SettingsProvider>(); // the language
     final library = context.watch<LibraryProvider>();
-    return _ProfileBody(
-      items: library.items,
-      book: context.read<BookService>(),
-      manga: context.read<MangaService>(),
-      user: context.watch<AuthProvider>().user,
-    );
+    final titles = context.watch<TitlesProvider>();
+    if (!library.isLoaded || !titles.isReady) return const Scaffold(body: ProfileSkeleton());
+    return _ProfileBody(items: library.items, titles: titles, user: context.watch<AuthProvider>().user);
   }
 }
 
 class _ProfileBody extends StatefulWidget {
   final List<LibraryItem> items;
-  final BookService book;
-  final MangaService manga;
+  final TitlesProvider titles;
   final User? user;
 
-  const _ProfileBody({
-    required this.items,
-    required this.book,
-    required this.manga,
-    required this.user,
-  });
+  const _ProfileBody({required this.items, required this.titles, required this.user});
 
   @override
   State<_ProfileBody> createState() => _ProfileBodyState();
 }
 
 class _ProfileBodyState extends State<_ProfileBody> {
-  final Map<String, _Resolved> _resolved = {};
-  bool _showContent = false;
-  List<LibraryItem> _lastItems = const [];
-
   Stream<Map<int, int>>? _goals;
 
   @override
   void initState() {
     super.initState();
-    _resolveAll(widget.items);
     final uid = widget.user?.uid;
     if (uid != null) _goals = context.read<LinkService>().watchReadingGoals(uid);
-  }
-
-  @override
-  void didUpdateWidget(covariant _ProfileBody oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.items, widget.items)) _resolveAll(widget.items);
-  }
-
-  Timer? _flushTimer;
-
-  @override
-  void dispose() {
-    _flushTimer?.cancel();
-    super.dispose();
-  }
-
-  // Each resolved title used to call setState on its own, so the whole
-  // profile — every filter, sort and carousel — rebuilt once per book, and
-  // anything resolving after the skeleton lifted popped in one by one.
-  // Results now land in _resolved silently and are flushed together.
-  void _scheduleFlush() {
-    if (!mounted || _flushTimer != null) return;
-    _flushTimer = Timer(const Duration(milliseconds: 120), _flush);
-  }
-
-  void _flush() {
-    _flushTimer?.cancel();
-    _flushTimer = null;
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _resolveAll(List<LibraryItem> items) async {
-    _lastItems = items;
-    final keys = items.map((i) => i.docId).toSet();
-    _resolved.removeWhere((k, _) => !keys.contains(k));
-
-    // A library change is almost always progress on a title already shown
-    // (a page count, a volume ticked). Its title and cover haven't changed,
-    // so swap in the new item and only go to the network for new titles.
-    final missing = <LibraryItem>[];
-    for (final item in items) {
-      final known = _resolved[item.docId];
-      if (known != null) {
-        _resolved[item.docId] = known.withItem(item);
-      } else {
-        missing.add(item);
-      }
-    }
-    if (missing.isEmpty) {
-      if (mounted) setState(() => _showContent = true);
-      return;
-    }
-
-    final all = forEachBounded(missing, 8, (item) async {
-      try {
-        if (item.type == 'manga') {
-          final details = await widget.manga.getDetails(int.parse(item.sourceId));
-          _resolved[item.docId] = _Resolved(
-              item: item, title: details.title, coverUrl: details.coverUrl, liveTotal: details.volumes);
-        } else {
-          final details = await widget.book.getDetails(item.sourceId);
-          _resolved[item.docId] = _Resolved(
-              item: item, title: details.title, coverUrl: details.thumbnailUrl, liveTotal: details.pageCount);
-        }
-        // Behind the skeleton nothing is visible yet, so there's nothing to
-        // flush; once content is up, late arrivals join in batches.
-        if (_showContent) _scheduleFlush();
-      } catch (_) {}
-    });
-    await all.timeout(AppConstants.initialLoadTimeout, onTimeout: () {});
-    if (!mounted) return;
-    _flushTimer?.cancel();
-    _flushTimer = null;
-    setState(() => _showContent = true);
   }
 
   Future<void> _editGoal(BuildContext context, int year, int? current) async {
@@ -238,52 +132,41 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_showContent) return const Scaffold(body: ProfileSkeleton());
-
-    // Matches Showtime's own profile carousels (Séries/Films only include
-    // started/watched titles, not the full backlog) — without this, "Livres"
-    // showed every book in the library including ones never opened once.
-    bool isStarted(_Resolved r) =>
-        r.item.type == 'manga' ? (r.item.volumesRead ?? 0) > 0 : (r.item.pagesRead ?? 0) > 0;
-
-    // Pair each resolved title with the *current* item: a fetch started for
-    // an older snapshot can land after a newer one and would otherwise show
-    // stale progress.
+    final items = widget.items, titles = widget.titles;
     final resolved = [
-      for (final i in _lastItems)
-        if (_resolved[i.docId] case final r?) identical(r.item, i) ? r : r.withItem(i),
+      for (final i in items)
+        if (titles[i] case final info?) _Resolved(i, info),
     ];
-    // Full per-type lists, for the top stat counts (total library size).
-    final allBooks = resolved.where((r) => r.item.type == 'book').toList();
-    final allComics = resolved.where((r) => r.item.type == 'comic').toList();
-    final allManga = resolved.where((r) => r.item.type == 'manga').toList();
 
-    // Carousel lists: only started/finished titles, not the full backlog.
-    final books = allBooks.where(isStarted).toList()
-      ..sort((a, b) => b.recency.compareTo(a.recency));
-    final comics = allComics.where(isStarted).toList()
-      ..sort((a, b) => b.recency.compareTo(a.recency));
-    final manga = allManga.where(isStarted).toList()
-      ..sort((a, b) => b.recency.compareTo(a.recency));
+    // The carousels only hold titles that were started, not the whole backlog.
+    int byRecency(_Resolved a, _Resolved b) => b.recency.compareTo(a.recency);
+    final started = resolved.where((r) => isStarted(r.item)).toList()..sort(byRecency);
+    final manga = started.where((r) => r.item.type == 'manga').toList();
+    final comics = started.where((r) => isComic(r.item, r.info)).toList();
+    final books = started.where((r) => r.item.type != 'manga' && !isComic(r.item, r.info)).toList();
 
     int byFavoritedAt(_Resolved a, _Resolved b) =>
         (b.item.favoritedAt ?? b.recency).compareTo(a.item.favoritedAt ?? a.recency);
-    final booksFav = books.where((r) => r.item.favorite).toList()..sort(byFavoritedAt);
-    final comicsFav = comics.where((r) => r.item.favorite).toList()..sort(byFavoritedAt);
-    final mangaFav = manga.where((r) => r.item.favorite).toList()..sort(byFavoritedAt);
+    List<_Resolved> favorites(List<_Resolved> list) =>
+        list.where((r) => r.item.favorite).toList()..sort(byFavoritedAt);
+    final booksFav = favorites(books), comicsFav = favorites(comics), mangaFav = favorites(manga);
 
-    final pagesRead = resolved
-        .where((r) => r.item.type != 'manga')
-        .fold<int>(0, (sum, r) => sum + (r.item.pagesRead ?? 0));
-    final volumesRead = resolved
-        .where((r) => r.item.type == 'manga')
-        .fold<int>(0, (sum, r) => sum + (r.item.volumesRead ?? 0));
-    final titlesFinished = resolved.where((r) => r.isFinished).length;
+    // Totals come from the library itself, so they are right even while some
+    // titles are still being looked up.
+    final mangaItems = items.where((i) => i.type == 'manga').toList();
+    final bookItems = items.where((i) => i.type != 'manga').toList();
+    final pagesRead = bookItems.fold<int>(0, (sum, i) => sum + readCount(i));
+    final volumesRead = mangaItems.fold<int>(0, (sum, i) => sum + readCount(i));
+    final titlesFinished = items.where((i) => isFinished(i, titles[i])).length;
 
+    // The last title read, not the last one added.
     String? bannerCover;
-    if (resolved.isNotEmpty) {
-      final mostRecent = resolved.reduce((a, b) => a.recency.isAfter(b.recency) ? a : b);
-      bannerCover = mostRecent.coverUrl;
+    DateTime? bannerDate;
+    for (final r in started) {
+      final date = lastReadAt(r.item);
+      if (r.coverUrl == null || date == null || (bannerDate != null && !date.isAfter(bannerDate))) continue;
+      bannerCover = r.coverUrl;
+      bannerDate = date;
     }
 
     final user = widget.user;
@@ -309,8 +192,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
           ),
           const SizedBox(height: 8),
           _StatsRow(
-            booksCount: allBooks.length + allComics.length,
-            mangaCount: allManga.length,
+            booksCount: bookItems.length,
+            mangaCount: mangaItems.length,
             titlesFinished: titlesFinished,
           ),
           const SizedBox(height: 12),
@@ -328,8 +211,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 final year = DateTime.now().year;
                 final goal = snapshot.data![year];
                 final done = readingGoalProgress(
-                  items: _lastItems,
-                  isFinished: (i) => _resolved[i.docId]?.withItem(i).isFinished ?? false,
+                  items: items,
+                  isFinished: (i) => isFinished(i, titles[i]),
                   year: year,
                 );
                 return Padding(

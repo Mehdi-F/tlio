@@ -13,6 +13,7 @@ import '../services/library_service.dart';
 import '../services/manga_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page_route.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/media_tile.dart';
 import 'book_detail_screen.dart';
 import 'isbn_scanner_screen.dart';
@@ -115,25 +116,25 @@ class _ExplorerScreenState extends State<ExplorerScreen>
     );
   }
 
-  Future<void> _addBook(BookSearchResult result) async {
-    final uid = context.read<AuthProvider>().user!.uid;
-    await context.read<LibraryService>().addToLibrary(
-      uid: uid,
-      sourceId: result.id,
-      type: 'book',
-      source: 'googlebooks',
-    );
-  }
+  void _addBook(BookSearchResult result) => _add(sourceId: result.id, type: 'book', source: 'googlebooks');
 
-  Future<void> _addManga(MangaSearchResult result) async {
-    final uid = context.read<AuthProvider>().user!.uid;
-    await context.read<LibraryService>().addToLibrary(
-      uid: uid,
-      sourceId: '${result.id}',
-      type: 'manga',
-      source: 'anilist',
-      volumesTotal: result.volumes,
+  void _addManga(MangaSearchResult result) =>
+      _add(sourceId: '${result.id}', type: 'manga', source: 'anilist', volumesTotal: result.volumes);
+
+  // Not awaited: offline, the write only completes once back online.
+  void _add({required String sourceId, required String type, required String source, int? volumesTotal}) {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr('common.saveFailed');
+    final added = context.read<LibraryService>().addToLibrary(
+      uid: context.read<AuthProvider>().user!.uid,
+      sourceId: sourceId,
+      type: type,
+      source: source,
+      volumesTotal: volumesTotal,
     );
+    unawaited(added.saved.catchError((Object _) {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }));
   }
 
   /// Scan a book's barcode and jump straight to its page.
@@ -248,11 +249,11 @@ class _ExplorerScreenState extends State<ExplorerScreen>
   Widget _buildResults(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error) {
-      return _EmptyState(icon: Icons.wifi_off, message: context.tr('explorer.searchFailed'));
+      return EmptyState(icon: Icons.wifi_off, message: context.tr('explorer.searchFailed'));
     }
     if (_mode == _ExplorerMode.books) {
       if (_bookResults.isEmpty) {
-        return _EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
+        return EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
       }
       return ListView.builder(
         itemCount: _bookResults.length,
@@ -277,7 +278,7 @@ class _ExplorerScreenState extends State<ExplorerScreen>
       );
     }
     if (_mangaResults.isEmpty) {
-      return _EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
+      return EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
     }
     return ListView.builder(
       itemCount: _mangaResults.length,
@@ -299,27 +300,6 @@ class _ExplorerScreenState extends State<ExplorerScreen>
           ).push(appRoute(builder: (_) => MangaDetailScreen.preview(id: r.id))),
         );
       },
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String message;
-
-  const _EmptyState({required this.icon, required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: context.colorTextSecondary, size: 40),
-          const SizedBox(height: 12),
-          Text(message, style: TextStyle(color: context.colorTextSecondary)),
-        ],
-      ),
     );
   }
 }

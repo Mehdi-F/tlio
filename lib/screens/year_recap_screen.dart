@@ -112,33 +112,42 @@ class _YearRecapScreenState extends State<YearRecapScreen> {
     _controller.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final recap = _recap;
-    if (_error) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(child: Text(context.tr('recap.error'), style: const TextStyle(color: AppColors.textSecondary))),
+  Widget _message(String text) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
+        ),
       );
-    }
-    if (recap == null) {
-      return const Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator()));
-    }
-    if (recap.isEmpty) {
-      return Scaffold(
+
+  // Anything other than the recap itself. These had no way out on screen.
+  Widget _closable(Widget child) => Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              context.tr('recap.empty'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-            ),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Center(child: child),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  tooltip: context.tr('recap.close'),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
           ),
         ),
       );
-    }
+
+  @override
+  Widget build(BuildContext context) {
+    final recap = _recap;
+    if (_error) return _closable(_message(context.tr('recap.error')));
+    if (recap == null) return _closable(const CircularProgressIndicator());
+    if (recap.isEmpty) return _closable(_message(context.tr('recap.empty')));
 
     final pages = _buildPages(recap, context);
 

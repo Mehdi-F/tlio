@@ -4,8 +4,31 @@ import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _busy = false;
+
+  Future<void> _signIn() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr('login.failed');
+    setState(() => _busy = true);
+    try {
+      await context.read<AuthProvider>().signInWithGoogle();
+    } catch (e) {
+      debugPrint('Sign-in failed: $e');
+      // Closing the window is a choice, not a failure.
+      if (!'$e'.contains('popup-closed') && !'$e'.contains('cancel')) {
+        messenger.showSnackBar(SnackBar(content: Text(failed)));
+      }
+    }
+    if (mounted) setState(() => _busy = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +56,7 @@ class LoginScreen extends StatelessWidget {
               Text(context.tr('login.tagline'), style: TextStyle(color: context.colorTextSecondary, fontSize: 14)),
               const SizedBox(height: 40),
               FilledButton.icon(
-                onPressed: () => context.read<AuthProvider>().signInWithGoogle(),
+                onPressed: _busy ? null : _signIn,
                 icon: const Icon(Icons.login),
                 label: Text(context.tr('login.signInWithGoogle')),
               ),

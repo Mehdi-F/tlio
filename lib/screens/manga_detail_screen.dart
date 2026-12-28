@@ -3,15 +3,14 @@ import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
 import '../models/library_item.dart';
 import '../models/manga_models.dart';
-import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
-import '../services/library_service.dart';
 import '../services/manga_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
 import '../widgets/completion_celebration.dart';
 import '../widgets/detail_banner.dart';
 import '../widgets/expandable_text.dart';
+import '../widgets/library_edits.dart';
 import '../widgets/skeletons.dart';
 
 class MangaDetailScreen extends StatefulWidget {
@@ -32,19 +31,10 @@ class MangaDetailScreen extends StatefulWidget {
   State<MangaDetailScreen> createState() => _MangaDetailScreenState();
 }
 
-class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTickerProviderStateMixin {
+class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTickerProviderStateMixin, LibraryEdits {
   late final CompletionCelebrator _celebrator;
-
-  @override
-  void dispose() {
-    _celebrator.dispose();
-    super.dispose();
-  }
-  LibraryItem? _libraryItem;
-  bool _favorite = false;
   MangaDetails? _details;
   bool _loadError = false;
-  Future<LibraryItem?>? _addFuture;
 
   @override
   void initState() {
@@ -52,25 +42,21 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
     // Created up front rather than lazily: a lazy first touch from dispose()
     // would build the ticker on a deactivated element and assert.
     _celebrator = CompletionCelebrator(vsync: this);
-    // Explorer's search/discover results always open via .preview (no
-    // LibraryItem in hand), even for titles already in the library — without
-    // this lookup the button always read "Ajouter" regardless of actual
-    // state, since it only ever checked widget.libraryItem.
-    _libraryItem = widget.libraryItem ?? _findExisting();
-    _favorite = _libraryItem?.favorite ?? false;
+    // Explorer always opens titles without an item in hand, even those
+    // already in the library.
+    item = widget.libraryItem ?? context.read<LibraryProvider>().find('manga', '${widget.anilistId}');
     _load();
   }
 
-  LibraryItem? _findExisting() {
-    final items = context.read<LibraryProvider>().items;
-    for (final i in items) {
-      if (i.type == 'manga' && i.sourceId == '${widget.anilistId}') return i;
-    }
-    return null;
+  @override
+  void dispose() {
+    _celebrator.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
     final manga = context.read<MangaService>();
+    if (_loadError) setState(() => _loadError = false);
     try {
       final details = await manga.getDetails(widget.anilistId);
       if (mounted) setState(() => _details = details);
@@ -79,91 +65,38 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
     }
   }
 
-  Future<LibraryItem?> _ensureAdded() {
-    final current = _libraryItem;
-    if (current != null) return Future.value(current);
-    return _addFuture ??= _doAdd();
-  }
+  @override
+  LibraryItem addItem() => add(
+        sourceId: '${widget.anilistId}',
+        type: 'manga',
+        source: 'anilist',
+        volumesTotal: _details?.volumes,
+      );
 
-  Future<LibraryItem?> _doAdd() async {
-    final uid = context.read<AuthProvider>().user!.uid;
-    final item = await context.read<LibraryService>().addToLibrary(
-          uid: uid,
-          sourceId: '${widget.anilistId}',
-          type: 'manga',
-          source: 'anilist',
-          volumesTotal: _details?.volumes,
-        );
-    if (mounted) setState(() => _libraryItem = item);
-    return item;
-  }
-
-  Future<void> _remove() async {
-    final item = _libraryItem;
-    if (item == null) return;
-    final uid = context.read<AuthProvider>().user!.uid;
-    await context.read<LibraryService>().removeFromLibrary(uid: uid, docId: item.docId);
-    if (mounted) Navigator.of(context).maybePop();
-  }
-
-  Future<void> _toggleFavorite() async {
-    // Flip instantly, even if not added yet — same rationale as Showtime's
-    // _toggleFavorite: awaiting _ensureAdded() first would make favoriting
-    // a preview manga wait on a full addToLibrary round-trip before the
-    // heart visually changed at all.
-    //
-    // uid/libraryService are captured before the await on purpose: reading
-    // them via context *after* an await is what broke this — if the user
-    // navigates away while _ensureAdded() is still in flight, the widget
-    // is disposed by the time the await resolves, context.read throws,
-    // and the actual Firestore write never happens.
-    final newValue = !_favorite;
-    final previous = _favorite;
-    setState(() => _favorite = newValue);
-    final uid = context.read<AuthProvider>().user!.uid;
-    final libraryService = context.read<LibraryService>();
-    final item = await _ensureAdded();
-    if (item == null) {
-      if (mounted) setState(() => _favorite = previous);
-      return;
-    }
-    try {
-      await libraryService.toggleFavorite(uid: uid, docId: item.docId, favorite: newValue);
-      if (mounted) setState(() => _libraryItem = item.copyWith(favorite: newValue));
-    } catch (_) {
-      if (mounted) setState(() => _favorite = previous);
-    }
-  }
-
-  Future<void> _toggleVolume(int volume, bool read) async {
-    // Same fix as _toggleFavorite: capture these before the await so the
-    // write still goes through even if the screen's been popped by the
-    // time _ensureAdded() resolves.
-    final uid = context.read<AuthProvider>().user!.uid;
-    final library = context.read<LibraryService>();
-    final item = await _ensureAdded();
-    if (item == null) return;
-    await library.markVolumeRead(uid: uid, docId: item.docId, volume: volume, read: read);
-    final newReadAt = Map<String, DateTime>.from(item.volumeReadAt);
-    if (read) {
-      newReadAt['$volume'] = DateTime.now();
-    } else {
-      newReadAt.remove('$volume');
-    }
-    final newCount = newReadAt.length;
-    await library.updateVolumeProgress(uid: uid, docId: item.docId, volumesRead: newCount);
-    if (!mounted) return;
-    setState(() => _libraryItem = item.copyWith(volumeReadAt: newReadAt, volumesRead: newCount));
+  void _toggleVolume(int volume, bool read) {
+    final current = ensureAdded();
+    final before = current.volumeReadAt;
+    if (before.containsKey('$volume') == read) return;
+    final now = DateTime.now();
+    final after = {
+      for (final e in before.entries)
+        if (e.key != '$volume') e.key: e.value,
+      if (read) '$volume': now,
+    };
+    setState(() => item = current.copyWith(volumeReadAt: after, volumesRead: after.length, lastActivityAt: now));
+    save(library.markVolumeRead(
+      uid: uid,
+      docId: current.docId,
+      volume: volume,
+      readAt: read ? now : null,
+      volumesRead: after.length,
+    ));
     // AniList only fills in `volumes` once a series has finished publishing,
     // so a known total read in full means the series is done for good — the
     // same bar Showtime uses (ended *and* fully watched), not just "caught up".
     final total = _details?.volumes;
-    if (read && total != null && item.volumeReadAt.length < total && newCount >= total) {
-      _celebrator.play(
-        context,
-        label: context.tr('celebrate.seriesCompleted'),
-        coverUrl: _details?.coverUrl,
-      );
+    if (total != null && before.length < total && after.length >= total) {
+      _celebrator.play(context, label: context.tr('celebrate.seriesCompleted'), coverUrl: _details?.coverUrl);
     }
   }
 
@@ -183,9 +116,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Impossible de charger ce titre.', style: TextStyle(color: context.colorTextSecondary)),
+                Text(context.tr('detail.loadError'), style: TextStyle(color: context.colorTextSecondary)),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _load, child: const Text('Réessayer')),
+                FilledButton(onPressed: _load, child: Text(context.tr('common.retry'))),
               ],
             ),
           ),
@@ -194,7 +127,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
       return Scaffold(appBar: _minimalAppBar(), body: const DetailScreenSkeleton());
     }
 
-    final item = _libraryItem;
+    final item = this.item;
     final total = details.volumes;
 
     return Scaffold(
@@ -207,9 +140,9 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
               coverUrl: details.coverUrl,
               title: details.title,
               inLibrary: item != null,
-              favorite: _favorite,
-              onToggleFavorite: _toggleFavorite,
-              onRemove: _remove,
+              favorite: item?.favorite ?? false,
+              onToggleFavorite: toggleFavorite,
+              onRemove: remove,
               placeholderIcon: Icons.auto_stories,
             ),
             Padding(
@@ -294,7 +227,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
         child: AnimatedOpacity(
           opacity: item == null ? 1 : 0,
           duration: const Duration(milliseconds: 300),
-          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: _ensureAdded),
+          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded),
         ),
       ),
     );

@@ -1,5 +1,5 @@
 name: tlio
-description: "A new Flutter project."
+description: "Suivi de lecture : livres, BD et manga (web + Android)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -37,7 +37,8 @@ dependencies:
   provider: ^6.1.2
   http: ^1.2.2
   cached_network_image: ^3.4.1
-  google_fonts: ^6.2.1
+  # IndexedDB, for the web build's cache (lib/services/body_store_web.dart).
+  idb_shim: ^2.6.0
   intl: ^0.19.0
   shared_preferences: ^2.3.2
   path_provider: ^2.1.4
@@ -71,6 +72,21 @@ flutter:
 
   assets:
     - assets/icon/icon_foreground.png
+
+  # SIL Open Font License, see assets/fonts/OFL-Inter.txt.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

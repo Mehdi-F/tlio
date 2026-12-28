@@ -86,11 +86,9 @@ try {
 
         'web' {
             # Mirrors .github/workflows/deploy.yml so a local build behaves
-            # like the deployed one: /tlio/ is the GitHub Pages subpath,
-            # and offline-first lets the service worker precache the shell.
+            # like the deployed one: /tlio/ is the GitHub Pages subpath.
             flutter build web --release `
                 --base-href /tlio/ `
-                --pwa-strategy=offline-first `
                 --dart-define-from-file=dart_define.json
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

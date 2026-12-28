@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/library_item.dart';
 
 class LibraryService {
@@ -9,23 +10,37 @@ class LibraryService {
   CollectionReference<Map<String, dynamic>> _libraryRef(String uid) =>
       _firestore.collection('users').doc(uid).collection('library');
 
+  // One malformed document used to fail the whole snapshot, so the library
+  // stopped updating; it's now skipped on its own.
   Stream<List<LibraryItem>> watchLibrary(String uid) {
-    return _libraryRef(uid).snapshots().map(
-          (snapshot) => snapshot.docs.map((doc) => LibraryItem.fromMap(doc.id, doc.data())).toList(),
-        );
+    return _libraryRef(uid).snapshots().map((snapshot) {
+      final items = <LibraryItem>[];
+      for (final doc in snapshot.docs) {
+        try {
+          items.add(LibraryItem.fromMap(doc.id, doc.data()));
+        } catch (e) {
+          debugPrint('Skipping library item ${doc.id}: $e');
+        }
+      }
+      return items;
+    });
   }
 
-  Future<LibraryItem> addToLibrary({
+  // Every write below completes once the server has it, which offline means
+  // when the connection is back. The library on screen is updated right away
+  // though, so callers must not wait for these before moving on.
+
+  /// The new item, ready to use, and the write that saves it.
+  ({LibraryItem item, Future<void> saved}) addToLibrary({
     required String uid,
     required String sourceId,
     required String type,
     required String source,
     int? pagesTotal,
     int? volumesTotal,
-  }) async {
-    final docId = LibraryItem.buildDocId(sourceId: sourceId, type: type);
+  }) {
     final item = LibraryItem(
-      docId: docId,
+      docId: LibraryItem.buildDocId(sourceId: sourceId, type: type),
       sourceId: sourceId,
       type: type,
       source: source,
@@ -34,9 +49,12 @@ class LibraryService {
       pagesTotal: pagesTotal,
       volumesTotal: volumesTotal,
     );
-    await _libraryRef(uid).doc(docId).set(item.toMap());
-    return item;
+    return (item: item, saved: put(uid: uid, item: item));
   }
+
+  /// Writes [item] whole: a new one, or one put back after being removed.
+  Future<void> put({required String uid, required LibraryItem item}) =>
+      _libraryRef(uid).doc(item.docId).set(item.toMap());
 
   Future<void> updateBookProgress({required String uid, required String docId, required int pagesRead}) {
     return _libraryRef(uid).doc(docId).update({
@@ -45,25 +63,23 @@ class LibraryService {
     });
   }
 
-  Future<void> updateVolumeProgress({required String uid, required String docId, required int volumesRead}) {
-    return _libraryRef(uid).doc(docId).update({
-      'volumesRead': volumesRead,
-      'lastActivityAt': DateTime.now().toIso8601String(),
-    });
+  /// The number of pages of the user's own edition.
+  Future<void> setPagesTotal({required String uid, required String docId, required int pagesTotal}) {
+    return _libraryRef(uid).doc(docId).update({'pagesTotal': pagesTotal});
   }
 
-  /// Records/unrecords a single volume as read, for manga's reading-history
-  /// section — `volumeReadAt` entries drive that history the same way
-  /// Showtime's `episodeWatchedAt` drives its watch history.
+  /// Records or unrecords one volume as read. [volumesRead] is the resulting
+  /// count: both go in the same write, so they can't drift apart.
   Future<void> markVolumeRead({
     required String uid,
     required String docId,
     required int volume,
-    required bool read,
+    required DateTime? readAt,
+    required int volumesRead,
   }) {
-    final key = '$volume';
     return _libraryRef(uid).doc(docId).update({
-      'volumeReadAt.$key': read ? DateTime.now().toIso8601String() : FieldValue.delete(),
+      'volumeReadAt.$volume': readAt?.toIso8601String() ?? FieldValue.delete(),
+      'volumesRead': volumesRead,
       'lastActivityAt': DateTime.now().toIso8601String(),
     });
   }

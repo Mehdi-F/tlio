@@ -213,7 +213,11 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
     try {
       final items = await library.watchLibrary(widget.friendUid).first;
       final resolved = List<_Resolved?>.filled(items.length, null);
-      await forEachBounded(List.generate(items.length, (i) => i), 8, (i) async {
+      await manga.prefetch([
+        for (final i in items)
+          if (i.type == 'manga') ?int.tryParse(i.sourceId),
+      ]);
+      final all = forEachBounded(List.generate(items.length, (i) => i), 8, (i) async {
         final item = items[i];
         try {
           if (item.type == 'manga') {
@@ -234,7 +238,16 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             );
           }
         } catch (_) {}
-      }).timeout(AppConstants.initialLoadTimeout, onTimeout: () {});
+      });
+      // Shows what is there without making slow titles wait, then the rest:
+      // whatever took longer than this used to be missing for good.
+      await all.timeout(AppConstants.initialLoadTimeout, onTimeout: () {});
+      if (!mounted) return;
+      setState(() {
+        _resolved = resolved.whereType<_Resolved>().toList();
+        _loading = _resolved.isEmpty && items.isNotEmpty;
+      });
+      await all;
       if (mounted) setState(() => _resolved = resolved.whereType<_Resolved>().toList());
     } catch (_) {
       if (mounted) setState(() => _error = true);

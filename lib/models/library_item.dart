@@ -41,6 +41,7 @@ class LibraryItem {
     DateTime? favoritedAt,
     DateTime? lastActivityAt,
     int? pagesRead,
+    int? pagesTotal,
     int? volumesRead,
     Map<String, DateTime>? volumeReadAt,
   }) =>
@@ -55,7 +56,7 @@ class LibraryItem {
         favoritedAt: favoritedAt ?? this.favoritedAt,
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         pagesRead: pagesRead ?? this.pagesRead,
-        pagesTotal: pagesTotal,
+        pagesTotal: pagesTotal ?? this.pagesTotal,
         volumesRead: volumesRead ?? this.volumesRead,
         volumesTotal: volumesTotal,
         volumeReadAt: volumeReadAt ?? this.volumeReadAt,
