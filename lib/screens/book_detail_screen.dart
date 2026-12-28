@@ -259,8 +259,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
               child: TextButton(onPressed: () => _setPages(total), child: Text(context.tr('books.markFinished'))),
             ),
           ],
+          const SizedBox(height: 12),
+          const PutBack(),
           if (details.description.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
             DefaultTextStyle.merge(style: secondary, child: ExpandableText(text: details.description)),
           ],
         ],
