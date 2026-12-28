@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 /// title isn't yet in the library, matching Showtime's AddBar.
 class AddBar extends StatelessWidget {
   final String label;
-  final Future<void> Function() onTap;
+  final VoidCallback onTap;
 
   const AddBar({super.key, required this.label, required this.onTap});
 
