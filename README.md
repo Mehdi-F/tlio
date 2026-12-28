@@ -1,32 +1,62 @@
-# TLIO — The Library Is Open
+# Tlio, The Library Is Open
 
-Reading tracker for books, BD and manga, shared by two people. Flutter,
-Firebase Auth (Google sign-in) + Firestore, Google Books for books/BD,
-AniList for manga.
+A reading tracker for books, BD and manga, laid out like a library. It runs on
+the web and on Android, from the same Flutter code.
 
-Web: https://mehdi-f.github.io/tlio/ — every push to `main` builds and
-deploys to the `gh-pages` branch via GitHub Actions.
+- **Web:** https://mehdi-f.github.io/tlio/
+- **Android:** download the latest `tlio-N.apk` from the
+  [releases](https://github.com/Mehdi-F/tlio/releases/latest). Every version is
+  signed with the same key, so it installs over the previous one.
 
-## Development
+You sign in with a Google account. Only the accounts listed in the Firestore
+rules can use it. The library is stored in Firebase, so the site and the phone
+always show the same thing. Books come from
+[Google Books](https://developers.google.com/books), manga from
+[AniList](https://anilist.co/). The app is in French and English.
 
-The Google Books key is read via
-`String.fromEnvironment('GOOGLE_BOOKS_API_KEY')`, so it is baked in at
-compile time. A build started without it falls back to unauthenticated
-Google Books calls, which share a tiny anonymous quota — searches then fail
-with 429s under ordinary use, with nothing at runtime explaining why. Use the
-build script rather than calling `flutter build` directly:
+## What it does
 
-```
-cp dart_define.example.json dart_define.json   # then paste the API key
+**Livres**
+- Three shelves: being read, to read, finished. A book is as thick as its number
+  of pages, and coloured up to the page you have reached.
+- Touch a book: it comes off the shelf, turns to show its cover, and you say
+  where you are. If nobody knows how many pages it has, you give the number.
+- A list view, with every title in full. BD have their own filter.
+
+**Manga**
+- One shelf per series. Touch a volume to mark it as read, along with those
+  skipped just before it. The volumes make up one picture together.
+
+**Explorer**
+- Search by title, author or ISBN, or scan the barcode of a book.
+- Sections to browse, with the covers facing out.
+
+**Profil**
+- The year's reading piled up, with room left for your goal.
+- Favourites, a random pick, the yearly recap, and a comparison with the other
+  reader.
+
+Everything you do shows at once, even offline, and is sent when the connection
+comes back.
+
+## Run it on your computer
+
+You need [Flutter](https://flutter.dev/) 3.38.5, the version the builds use.
+
+```powershell
 flutter pub get
 
-./scripts/build.ps1 -Target run                # run on a connected device
-./scripts/build.ps1 -Target apk -Install       # release APK, installed via adb
-./scripts/build.ps1 -Target web                # release web bundle
+flutter run                                    # on a connected device
+./scripts/build.ps1 -Target apk -Install       # release APK, installed with adb
+./scripts/build.ps1 -Target web                # release site, in build/web
 ```
 
-`dart_define.json` is gitignored. CI passes the same key from the
-`GOOGLE_BOOKS_API_KEY` repo secret, so deploys need no local setup.
+The script reads a Google Books key from `dart_define.json` (copy
+`dart_define.example.json`), which git ignores. Without it, the app uses the
+Firebase project's own key, which works too.
 
-`firestore.rules` is gitignored too (it holds the allowlisted emails) and is
-deployed with `firebase deploy --only firestore:rules`.
+## Documentation
+
+- [How the app works](docs/architecture.md)
+- [Shelves, spines and the opening](docs/shelves.md)
+- [Tests, releases and the signing key](docs/releasing.md)
