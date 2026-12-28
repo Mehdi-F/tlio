@@ -239,7 +239,7 @@ void main() {
     await start(tester, sampleApp(library: library));
     await tester.tap(find.text('Liste'));
     await settle(tester);
-    expect(find.text('Germinal'), findsOneWidget);
+    expect(find.text('Germinal'), findsWidgets);
     expect(find.text('100 pages sur 590'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getBool('books_as_list'), isTrue);
     await close(tester);

@@ -87,9 +87,10 @@ void main() {
       await load(tester, 10);
       final book = find.bySemanticsLabel(RegExp('^Le Comte'));
       await tester.tap(book.first);
-      for (final ms in const [90, 130, 130]) {
+      await tester.pump();
+      for (final (i, ms) in const [70, 90, 110, 130].indexed) {
         await tester.pump(Duration(milliseconds: ms));
-        await shot(tester, '6-sortie-${ms == 90 ? 'a' : tester.binding.clock.now().millisecond}-$suffix');
+        await shot(tester, '6-sortie-${i + 1}-$suffix');
       }
       await load(tester);
       await shot(tester, '7-livre-$suffix');

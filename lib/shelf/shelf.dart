@@ -72,6 +72,7 @@ class ShelfBoard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: shelfMargin, vertical: 6),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 if (label != null)
                   Flexible(
@@ -96,13 +97,17 @@ class ShelfBoard extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 12),
-                  const Spacer(),
-                  Text(trailing, style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14)),
-                  if (onTap != null) Icon(Icons.chevron_right, size: 18, color: onWood),
-                ] else
-                  const Spacer(),
+                if (trailing != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(trailing, style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14)),
+                        if (onTap != null) Icon(Icons.chevron_right, size: 18, color: onWood),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
