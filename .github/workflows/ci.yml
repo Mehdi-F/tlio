@@ -48,7 +48,7 @@ jobs:
         run: flutter build web --release --base-href /tlio/ --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
 
       - name: Build Android
-        run: flutter build apk --release --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
+        run: flutter build apk --release
 
       # Shows whether pubspec.lock needs committing after a dependency change.
       - name: Lock file changes
