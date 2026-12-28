@@ -36,7 +36,7 @@ class Spine extends StatelessWidget {
             title: info.title,
             author: info.author,
             colors: colorsOf(info, colors),
-            hasCover: info.coverUrl != null,
+            hasCover: CoverColors.hasCover(info.coverUrl),
             size: size,
           ),
           cover: image,

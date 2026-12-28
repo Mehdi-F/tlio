@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tlio/models/library_item.dart';
+import 'package:tlio/shelf/launch_intro.dart';
 
 import 'harness.dart';
 
@@ -125,15 +126,79 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('everything else, $suffix', (tester) async {
+      await start(tester, dark: dark, height: 700);
+      await load(tester, 10);
+      await tester.tap(find.byIcon(Icons.sort));
+      await load(tester, 3);
+      await shot(tester, '12-tri-$suffix');
+      await tester.tapAt(const Offset(200, 60));
+      await load(tester, 3);
+      await tester.tap(find.text('Manga'));
+      await load(tester);
+      await tester.tap(find.byIcon(Icons.history));
+      await load(tester);
+      await shot(tester, '13-tomes-lus-$suffix');
+      await tester.pageBack();
+      await load(tester, 3);
+      await tester.tap(find.text('Profil'));
+      await load(tester);
+      for (final (i, text) in const ['Surprends-moi', 'Bilan 2026', 'Paramètres'].indexed) {
+        final target = find.text(text);
+        if (target.evaluate().isEmpty) {
+          await tester.dragFrom(const Offset(200, 500), const Offset(0, -900));
+          await load(tester, 3);
+        }
+        if (target.evaluate().isEmpty) continue;
+        await tester.ensureVisible(target);
+        await load(tester, 2);
+        await tester.tap(target);
+        await load(tester);
+        await shot(tester, '14-$i-$suffix');
+        if (i == 0) {
+          await tester.tapAt(const Offset(200, 40));
+        } else {
+          tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        }
+        await load(tester, 3);
+      }
+      await close(tester);
+    });
+
+    testWidgets('sign in, $suffix', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390 * 1.6, 700 * 1.6);
+      tester.view.devicePixelRatio = 1.6;
+      addTearDown(tester.view.reset);
+      final auth = FakeAuthService(signedIn: false);
+      await tester.pumpWidget(sampleApp(library: FakeLibraryService([]), auth: auth, dark: dark));
+      auth.change(null);
+      await load(tester);
+      await shot(tester, '15-connexion-$suffix');
+      await close(tester);
+    });
+
     testWidgets('opening, $suffix', (tester) async {
       await start(tester, dark: dark, intro: true);
       await tester.pump();
       var at = 0;
-      for (final ms in const [450, 700, 1000, 1330, 2200, 2700, 2900]) {
-        if (ms > 2200) await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      for (final ms in const [450, 700, 1000, 1330, 2200]) {
         await tester.pump(Duration(milliseconds: ms - at));
         at = ms;
         await shot(tester, '0-ouverture-${'$ms'.padLeft(4, '0')}-$suffix');
+      }
+      await load(tester, 1);
+      while (find.bySemanticsLabel(RegExp('^Germinal')).evaluate().isEmpty && at < 6000) {
+        await tester.pump(const Duration(milliseconds: 16));
+        at += 16;
+        if (tester.widgetList<CustomPaint>(find.byType(CustomPaint)).any((w) =>
+            w.painter is IntroPainter && (w.painter! as IntroPainter).landing > 0)) {
+          break;
+        }
+      }
+      for (final (i, ms) in const [200, 130, 130].indexed) {
+        await tester.pump(Duration(milliseconds: ms));
+        await shot(tester, '0-ouverture-9$i-$suffix');
       }
       await close(tester);
     });

@@ -33,6 +33,13 @@ jobs:
       - name: Render
         run: flutter test --update-goldens test_screens/
 
+      - name: Who lets a site read its covers
+        if: always()
+        run: |
+          for u in "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30002-7EzO7o21jzeF.jpg" "https://covers.openlibrary.org/b/isbn/9780385533225-L.jpg?default=false" "https://covers.openlibrary.org/b/isbn/9780000000000-L.jpg?default=false" "https://books.google.com/books/content?id=zyTCAlFPjgYC&printsec=frontcover&img=1&zoom=1&source=gbs_api"; do
+            echo "CORS $(curl -sL -o /dev/null -D - -H 'Origin: https://mehdi-f.github.io' "$u" | grep -iE '^HTTP|access-control-allow-origin' | tr -d '\r' | tr '\n' ' ')"
+          done
+
       - name: Print screens
         if: always()
         run: |

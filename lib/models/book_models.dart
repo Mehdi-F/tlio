@@ -19,8 +19,15 @@ String? _isbnFrom(Map<String, dynamic> info) {
 /// falls back to Google's thumbnail — which still works fine natively on
 /// Android, where CORS doesn't apply.
 String? _coverUrl(Map<String, dynamic>? images, String? isbn) {
-  final googleUrl = (images?['thumbnail'] as String?)?.replaceFirst('http://', 'https://');
-  if (kIsWeb && isbn != null) return 'https://covers.openlibrary.org/b/isbn/$isbn-L.jpg';
+  final googleUrl = (images?['thumbnail'] as String?)
+      ?.replaceFirst('http://', 'https://')
+      // Google draws a curled corner on them otherwise.
+      .replaceAll('&edge=curl', '');
+  if (kIsWeb && isbn != null) {
+    // Without this, a cover it doesn't have comes back as a blank image
+    // instead of an error, and hides our own.
+    return 'https://covers.openlibrary.org/b/isbn/$isbn-L.jpg?default=false';
+  }
   return googleUrl;
 }
 
