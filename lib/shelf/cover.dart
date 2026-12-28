@@ -40,6 +40,12 @@ class CoverColors {
 
   static SpineColors? of(String? url) => _known[url];
 
+  /// Covers that didn't load since the app started.
+  static final Set<String> _missing = {};
+
+  /// Whether a picture of this title can be hoped for.
+  static bool hasCover(String? url) => url != null && !_missing.contains(url);
+
   static void _keep(String url, SpineColors colors) {
     if (_known.length >= _most) _known.remove(_known.keys.first);
     _known[url] = colors;
@@ -102,7 +108,7 @@ class _CoverBuilderState extends State<CoverBuilder> {
   ImageStream? _stream;
   ImageInfo? _info;
   SpineColors? _colors;
-  late final ImageStreamListener _listener = ImageStreamListener(_onImage, onError: (_, _) {});
+  late final ImageStreamListener _listener = ImageStreamListener(_onImage, onError: _onError);
 
   @override
   void didChangeDependencies() {
@@ -141,6 +147,12 @@ class _CoverBuilderState extends State<CoverBuilder> {
     unawaited(CoverColors._read(url, info.image).then((colors) {
       if (mounted && colors != null && url == widget.url) setState(() => _colors = colors);
     }));
+  }
+
+  void _onError(Object error, StackTrace? stack) {
+    final url = widget.url;
+    if (url == null || !CoverColors._missing.add(url) || !mounted) return;
+    setState(() {});
   }
 
   @override

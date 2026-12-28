@@ -50,6 +50,13 @@ jobs:
       - name: Build Android
         run: flutter build apk --release --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
 
+      - name: Keep the APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tlio-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+
       # Shows whether pubspec.lock needs committing after a dependency change.
       - name: Lock file changes
         if: always()
