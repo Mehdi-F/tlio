@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cover_sources.dart';
 import 'spine_colors.dart';
 
 /// Where covers come from. Tests put their own in.
@@ -13,16 +14,21 @@ ImageProvider Function(String url) coverProvider = _fromNetwork;
 
 ImageProvider _fromNetwork(String url) => CachedNetworkImageProvider(url);
 
-/// Large enough for the book taken off the shelf, small enough to keep a
-/// whole library in memory.
-ImageProvider _sized(String url) => ResizeImage.resizeIfNeeded(null, 600, coverProvider(url));
+/// Large enough for a shelf, small enough to keep a whole library in memory.
+const _shelfHeight = 480;
+
+/// For the one book taken off it.
+const _pulledHeight = 900;
+
+ImageProvider _sized(String url, [int height = _shelfHeight]) =>
+    ResizeImage.resizeIfNeeded(null, height, coverProvider(CoverSources.best(url)));
 
 /// The colours read from each cover, kept between launches: a spine has the
 /// right ones from the first frame, before its cover has even loaded.
 class CoverColors {
   CoverColors._();
 
-  static const _key = 'cover_colors', _most = 1500;
+  static const _key = 'cover_colors', _betterKey = 'cover_sources', _most = 1500;
   static final Map<String, SpineColors> _known = {};
   static Timer? _saving;
 
@@ -33,6 +39,7 @@ class CoverColors {
       for (final e in stored.entries) {
         if (SpineColors.fromJson(e.value) case final colors?) _known[e.key] ??= colors;
       }
+      CoverSources.restore(jsonDecode(prefs.getString(_betterKey) ?? '{}') as Map<String, dynamic>);
     } catch (e) {
       debugPrint('Cover colours not restored: $e');
     }
@@ -49,11 +56,16 @@ class CoverColors {
   static void _keep(String url, SpineColors colors) {
     if (_known.length >= _most) _known.remove(_known.keys.first);
     _known[url] = colors;
+    _saveSoon();
+  }
+
+  static void _saveSoon() {
     _saving ??= Timer(const Duration(seconds: 2), () async {
       _saving = null;
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_key, jsonEncode({for (final e in _known.entries) e.key: e.value.toJson()}));
+        await prefs.setString(_betterKey, jsonEncode(CoverSources.toJson()));
       } catch (e) {
         debugPrint('Cover colours not saved: $e');
       }
@@ -111,6 +123,12 @@ class _CoverBuilderState extends State<CoverBuilder> {
   late final ImageStreamListener _listener = ImageStreamListener(_onImage, onError: _onError);
 
   @override
+  void initState() {
+    super.initState();
+    CoverSources.found.addListener(_onFound);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _resolve();
@@ -125,6 +143,8 @@ class _CoverBuilderState extends State<CoverBuilder> {
       _resolve();
     }
   }
+
+  void _onFound() => setState(_resolve);
 
   void _resolve() {
     final url = widget.url;
@@ -143,10 +163,28 @@ class _CoverBuilderState extends State<CoverBuilder> {
 
     synchronous ? keep() : setState(keep);
     final url = widget.url;
+    if (url != null && info.image.width < CoverSources.smallest) scheduleMicrotask(() => _lookElsewhere(url));
     if (!widget.withColors || _colors != null || url == null) return;
     unawaited(CoverColors._read(url, info.image).then((colors) {
       if (mounted && colors != null && url == widget.url) setState(() => _colors = colors);
     }));
+  }
+
+  /// Tries the other address of a tiny cover, and keeps it if it is better.
+  void _lookElsewhere(String url) {
+    final other = CoverSources.takeOther(url);
+    if (other == null) return;
+    final stream = coverProvider(other).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      final better = info.image.width >= CoverSources.smallest;
+      info.dispose();
+      stream.removeListener(listener);
+      if (!better) return;
+      CoverSources.keep(url, other);
+      CoverColors._saveSoon();
+    }, onError: (_, _) => stream.removeListener(listener));
+    stream.addListener(listener);
   }
 
   void _onError(Object error, StackTrace? stack) {
@@ -157,6 +195,7 @@ class _CoverBuilderState extends State<CoverBuilder> {
 
   @override
   void dispose() {
+    CoverSources.found.removeListener(_onFound);
     _stream?.removeListener(_listener);
     _info?.dispose();
     super.dispose();
@@ -173,7 +212,10 @@ class CoverFront extends StatelessWidget {
   final String title;
   final String? author;
 
-  const CoverFront({super.key, required this.url, required this.title, this.author});
+  /// In full size, for the book taken off its shelf.
+  final bool large;
+
+  const CoverFront({super.key, required this.url, required this.title, this.author, this.large = false});
 
   @override
   Widget build(BuildContext context) {
@@ -192,28 +234,47 @@ class CoverFront extends StatelessWidget {
         borderRadius: const BorderRadius.horizontal(left: Radius.circular(2), right: Radius.circular(3)),
         child: url == null
             ? cloth
-            : Image(
-                image: _sized(url),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                gaplessPlayback: true,
-                excludeFromSemantics: true,
-                frameBuilder: (context, child, frame, synchronous) => synchronous
-                    ? child
-                    : Stack(fit: StackFit.expand, children: [
-                        ColoredBox(color: (CoverColors.of(url) ?? SpineColors.cloth(title)).main),
-                        AnimatedOpacity(
-                          opacity: frame == null ? 0 : 1,
-                          duration: const Duration(milliseconds: 180),
-                          child: child,
-                        ),
-                      ]),
-                errorBuilder: (context, error, stack) => cloth,
+            : ValueListenableBuilder(
+                valueListenable: CoverSources.found,
+                builder: (context, _, _) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _picture(url, _sized(url), cloth),
+                    // Comes in over the one already on the shelf.
+                    if (large)
+                      Image(
+                        image: _sized(url, _pulledHeight),
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                        excludeFromSemantics: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
               ),
       ),
     );
   }
+
+  Widget _picture(String url, ImageProvider image, Widget cloth) => Image(
+        image: image,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        frameBuilder: (context, child, frame, synchronous) => synchronous
+            ? child
+            : Stack(fit: StackFit.expand, children: [
+                ColoredBox(color: (CoverColors.of(url) ?? SpineColors.cloth(title)).main),
+                AnimatedOpacity(
+                  opacity: frame == null ? 0 : 1,
+                  duration: const Duration(milliseconds: 180),
+                  child: child,
+                ),
+              ]),
+        errorBuilder: (context, error, stack) => cloth,
+      );
 }
 
 class _Cloth extends StatelessWidget {

@@ -46,7 +46,5 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          persist-credentials: false
-      - run: python3 tool/covers_probe.py
+      - run: |
+          for i in zyTCAlFPjgYC s1gVAAAAYAAJ; do echo "PROBE $(curl -sL -o /dev/null -D - -H 'Origin: https://mehdi-f.github.io' "https://books.google.com/books/publisher/content/images/frontcover/$i?fife=w600-h900&source=gbs_api" | grep -iE '^HTTP|access-control|content-type|cache-control|^location' | tr -d '\r' | tr '\n' ' ')"; done

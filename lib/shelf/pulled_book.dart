@@ -133,7 +133,7 @@ class PulledBook extends StatelessWidget {
     final onShelf = origin?.spine ?? Size(spineThickness(pages), 200);
     final h = heightFor(screen), w = h * 2 / 3, t = math.min(h * onShelf.width / onShelf.height, h * .32);
     final left = (screen.width - w) / 2 + t * .2;
-    final cover = CoverFront(url: info.coverUrl, title: info.title, author: info.author);
+    final cover = CoverFront(url: info.coverUrl, title: info.title, author: info.author, large: true);
     final back = FittedBox(fit: BoxFit.fill, child: Spine(info: info, size: onShelf));
 
     return SizedBox(

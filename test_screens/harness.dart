@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:firebase_auth/firebase_auth.dart' show User, UserCredential;
+import 'package:firebase_auth/firebase_auth.dart' show User, UserCredential, UserInfo;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +40,8 @@ class _FakeUser implements User {
   String? get email => 'camille@example.com';
   @override
   String? get photoURL => null;
+  @override
+  List<UserInfo> get providerData => const [];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -279,7 +281,7 @@ class FakeCatalogue {
         'pageCount': pages,
         'categories': [category],
         'description': 'Un court résumé, comme les catalogues en donnent, pour voir la place qu\'il prend sous le livre.',
-        if (pictures) 'imageLinks': {'thumbnail': 'https://covers.test/$id.jpg'},
+        if (pictures) 'imageLinks': {'thumbnail': 'http://books.google.com/books/content?id=$id&zoom=1&edge=curl'},
       },
     };
   }
@@ -318,11 +320,16 @@ class FakeCatalogue {
   });
 }
 
+String _fileFor(Uri url) {
+  final last = url.pathSegments.last;
+  return last.endsWith('.jpg') ? last : '$last.jpg';
+}
+
 /// Covers from this folder instead of the network.
 void useSampleCovers() {
   final images = <String, ImageProvider>{};
   coverProvider = (url) => images[url] ??=
-      MemoryImage(File('test_screens/covers/${Uri.parse(url).pathSegments.last}').readAsBytesSync());
+      MemoryImage(File('test_screens/covers/${_fileFor(Uri.parse(url))}').readAsBytesSync());
 }
 
 Future<void> loadTestFonts() async {

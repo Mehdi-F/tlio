@@ -13,13 +13,10 @@ enum SpineStyle {
   /// A detail of the cover above the title, on its main colour.
   vignette,
 
-  /// The same on white paper.
-  pale,
-
   /// Cloth binding with rules, for books without a cover too.
   cloth,
 
-  /// Nothing but the title, when it needs all the room.
+  /// A sliver of the cover at each end, when the title needs all the room.
   plain,
 }
 
@@ -84,7 +81,6 @@ class SpineDesign {
   });
 
   static const authorSize = 10.5;
-  static const _pale = Color(0xFFF4F2EC);
 
   /// Below this the drawing gives its place to the title.
   static const _comfortable = 13.5;
@@ -104,24 +100,26 @@ class SpineDesign {
 
   static SpineDesign _compute(String title, String? author, SpineColors colors, bool hasCover, Size size) {
     final hash = stableHash(title);
-    var style = hasCover ? SpineStyle.values[hash % 4] : SpineStyle.cloth;
+    // Always in the colours of the cover. One in four used to be on white
+    // paper, as some publishers do: among coloured covers it looked like a
+    // picture that hadn't loaded.
+    var style = hasCover
+        ? const [SpineStyle.wrap, SpineStyle.vignette, SpineStyle.wrap, SpineStyle.vignette, SpineStyle.cloth][hash % 5]
+        : SpineStyle.cloth;
     var face = SpineFace.values[(hash >> 4) % SpineFace.values.length];
-    final pale = style == SpineStyle.pale;
-    final plate = pale ? _pale : colors.main;
-    final ink = pale ? readableOn(_pale, colors.all) : colors.ink;
 
     final picture = .045 + size.width * .9 / size.height + .03;
     var (start, end) = switch (style) {
       SpineStyle.wrap => (.17, .86),
-      SpineStyle.vignette || SpineStyle.pale => (picture, .9),
+      SpineStyle.vignette => (picture, .9),
       SpineStyle.cloth => (.16, .84),
-      SpineStyle.plain => (.07, .93),
+      SpineStyle.plain => (.09, .93),
     };
     double room() => size.height * (end - start) - 10;
     var fit = _fit(title, face, size.width, room());
     if (fit.size < _comfortable) {
       style = SpineStyle.plain;
-      start = .07;
+      start = .09;
       end = .93;
       fit = _fit(title, face, size.width, room());
       if (fit.size < _comfortable) {
@@ -147,8 +145,8 @@ class SpineDesign {
     }
     return SpineDesign._(
       style: style,
-      plate: plate,
-      ink: ink,
+      plate: colors.main,
+      ink: colors.ink,
       start: start,
       end: end,
       face: fit.size < 12.01 && fit.lines.last.endsWith('…') ? SpineFace.condensed : face,
@@ -207,6 +205,7 @@ class SpineDesign {
     return (size: size, lines: [...lines, last]);
   }
 
+  static const _any = Color(0xFF000000);
   static final _widths = <(String, SpineFace?), double>{};
 
   /// Width of [text] at size 1; without a face, in the author's.
@@ -214,7 +213,7 @@ class SpineDesign {
     if (_widths.length > 6000) _widths.clear();
     return _widths[(text, face)] ??= () {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: face?.style(100, _pale) ?? authorStyle(_pale).copyWith(fontSize: 100)),
+        text: TextSpan(text: text, style: face?.style(100, _any) ?? authorStyle(_any).copyWith(fontSize: 100)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();

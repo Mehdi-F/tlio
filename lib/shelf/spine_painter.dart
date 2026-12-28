@@ -85,30 +85,26 @@ class SpinePainter extends CustomPainter {
     final line = Paint()..color = design.ink;
     final picture = Paint()..filterQuality = FilterQuality.medium;
     void rule(double y, [double thickness = 1]) => canvas.drawRect(Rect.fromLTWH(0, y, w, thickness), line);
+    // The left edge of the cover, going on round the hinge.
+    void band(double from, double y, double height) {
+      if (cover == null) return;
+      final sh = cover.height * .15, sw = math.min(cover.width.toDouble(), sh * w / height);
+      canvas.drawImageRect(cover, Rect.fromLTWH(0, cover.height * from, sw, math.min(sh, sw * height / w)),
+          Rect.fromLTWH(0, y, w, height), picture);
+    }
+
+    final top = h * design.start, bottom = h * design.end;
     switch (design.style) {
       case SpineStyle.wrap:
-        final top = h * design.start, bottom = h * design.end;
-        if (cover != null) {
-          // The left edge of the cover, mirrored: that is how a drawing goes
-          // on round the hinge. From below the title, so that no letters
-          // come out the wrong way round.
-          void band(double from, double y, double height) {
-            final sh = cover.height * .15, sw = math.min(cover.width.toDouble(), sh * w / height);
-            canvas.save();
-            canvas.translate(w, y);
-            canvas.scale(-1, 1);
-            canvas.drawImageRect(cover, Rect.fromLTWH(0, cover.height * from, sw, sh),
-                Rect.fromLTWH(0, 0, w, height), picture);
-            canvas.restore();
-          }
-
-          band(.5, 0, top);
-          band(.85, bottom, h - bottom);
-        }
+        band(.5, 0, top);
+        band(.85, bottom, h - bottom);
         line.color = design.ink.withValues(alpha: .75);
         rule(top + 2);
         rule(bottom - 3);
-      case SpineStyle.vignette || SpineStyle.pale:
+      case SpineStyle.plain:
+        band(.5, 0, top - 3);
+        band(.85, bottom + 3, h - bottom - 3);
+      case SpineStyle.vignette:
         if (cover != null) {
           final side = cover.width.toDouble(), sh = math.min(side * .9, cover.height * .56);
           canvas.drawImageRect(cover, Rect.fromLTWH(0, cover.height * .42, side, sh),
@@ -123,9 +119,6 @@ class SpinePainter extends CustomPainter {
         for (final y in const [.05, .065, .13, .87, .935, .95]) {
           rule(h * y, 1.1);
         }
-      case SpineStyle.plain:
-        rule(h * .035, 1.1);
-        rule(h * .965, 1.1);
     }
   }
 

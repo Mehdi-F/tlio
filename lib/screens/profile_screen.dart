@@ -17,6 +17,7 @@ import '../shelf/shelf.dart';
 import '../shelf/spine_book.dart';
 import '../shelf/spine_design.dart';
 import '../theme/app_theme.dart';
+import '../utils/account_name.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/surprise_me_sheet.dart';
 import 'books_screen.dart';
@@ -125,12 +126,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items, titles = widget.titles, user = widget.user;
-    final rawName = user?.displayName?.trim(), rawEmail = user?.email?.split('@').first.trim();
-    final displayName = (rawName != null && rawName.isNotEmpty)
-        ? rawName
-        : (rawEmail != null && rawEmail.isNotEmpty)
-            ? rawEmail
-            : context.tr('profile.title');
+    final rawEmail = user?.email?.split('@').first.trim();
+    final displayName =
+        accountName(user) ?? (rawEmail != null && rawEmail.isNotEmpty ? rawEmail : context.tr('profile.title'));
 
     List<ShelvedTitle> favorites(bool Function(LibraryItem) kind) => [
           for (final i in items)
