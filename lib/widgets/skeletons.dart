@@ -23,27 +23,6 @@ class SkeletonBox extends StatelessWidget {
   }
 }
 
-class PosterGridSkeleton extends StatelessWidget {
-  final double childAspectRatio;
-
-  const PosterGridSkeleton({super.key, this.childAspectRatio = 0.67});
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: childAspectRatio,
-      ),
-      itemCount: 12,
-      itemBuilder: (context, i) => const SkeletonBox(width: double.infinity, height: double.infinity),
-    );
-  }
-}
-
 class MediaListSkeleton extends StatelessWidget {
   final int itemCount;
 
@@ -74,23 +53,5 @@ class MediaListSkeleton extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class DetailScreenSkeleton extends StatelessWidget {
-  const DetailScreenSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(child: CircularProgressIndicator());
-  }
-}
-
-class ProfileSkeleton extends StatelessWidget {
-  const ProfileSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(child: CircularProgressIndicator());
   }
 }

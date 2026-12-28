@@ -55,7 +55,7 @@ class _LibrarySortSheetState extends State<_LibrarySortSheet> {
                 groupValue: _sort,
                 onChanged: (v) => setState(() => _sort = v as LibrarySort),
                 title: Text(librarySortLabel(context, option)),
-                activeColor: AppColors.accent,
+                activeColor: context.colorAccent,
                 contentPadding: EdgeInsets.zero,
               ),
             const SizedBox(height: 16),
@@ -73,43 +73,15 @@ class _LibrarySortSheetState extends State<_LibrarySortSheet> {
   }
 }
 
-/// Floating "Trier" pill, sits above the scrollable content rather than
-/// occupying its own row — same convention as Showtime's LibraryFilterButton.
-class LibrarySortButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const LibrarySortButton({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.accent,
-      borderRadius: BorderRadius.circular(24),
-      elevation: 4,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.sort, color: Colors.black, size: 18),
-              const SizedBox(width: 8),
-              Text(context.tr('common.sortBy'), style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 13)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 int compareLibraryByTitle(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
 
-/// Sorts [items] in place. [titleOf] may not know a title yet: those come
-/// last in alphabetical order.
-void sortLibrary(List<LibraryItem> items, LibrarySort sort, String? Function(LibraryItem) titleOf) {
+extension SortLibrary on List<LibraryItem> {
+  /// [titleOf] may not know a title yet: those come last in alphabetical
+  /// order.
+  void arrangeBy(LibrarySort sort, String? Function(LibraryItem) titleOf) => _sortLibrary(this, sort, titleOf);
+}
+
+void _sortLibrary(List<LibraryItem> items, LibrarySort sort, String? Function(LibraryItem) titleOf) {
   switch (sort) {
     case LibrarySort.lastActivity:
       items.sort((a, b) => (b.lastActivityAt ?? b.addedAt).compareTo(a.lastActivityAt ?? a.addedAt));
@@ -121,5 +93,24 @@ void sortLibrary(List<LibraryItem> items, LibrarySort sort, String? Function(Lib
         if (x == null || y == null) return x == y ? 0 : (x == null ? 1 : -1);
         return compareLibraryByTitle(x, y);
       });
+  }
+}
+
+/// The order of a shelf, kept while one is looking at it: marking something
+/// as read must not make it jump to the top from under the finger.
+class ShelfOrder {
+  List<String> _ids = const [];
+
+  /// Sorts again at the next [arrange].
+  void forget() => _ids = const [];
+
+  /// Puts [items] in order: the one already there, or [sorted]'s when titles
+  /// came or went.
+  List<LibraryItem> arrange(List<LibraryItem> items, List<LibraryItem> Function(List<LibraryItem>) sorted) {
+    final byId = {for (final i in items) i.docId: i};
+    if (_ids.length != byId.length || !_ids.every(byId.containsKey)) {
+      _ids = [for (final i in sorted(items)) i.docId];
+    }
+    return [for (final id in _ids) byId[id]!];
   }
 }

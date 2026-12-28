@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
 import '../providers/settings_provider.dart';
+import '../shelf/shelf.dart';
 import '../widgets/offline_banner.dart';
 import 'books_screen.dart';
 import 'manga_screen.dart';
@@ -17,14 +18,9 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
-  late final Set<int> _visited = {_index};
 
-  static const _screens = [
-    BooksScreen(),
-    MangaScreen(),
-    ExplorerScreen(),
-    ProfileScreen(),
-  ];
+  /// How many times each tab was opened; those never opened aren't built.
+  final _visits = [1, 0, 0, 0];
 
   @override
   Widget build(BuildContext context) {
@@ -37,25 +33,27 @@ class _HomeShellState extends State<HomeShell> {
             child: IndexedStack(
               index: _index,
               children: [
-                for (var i = 0; i < _screens.length; i++)
-                  _visited.contains(i) ? _screens[i] : const SizedBox.shrink(),
+                BooksScreen(visit: _visits[0]),
+                if (_visits[1] > 0) MangaScreen(visit: _visits[1]) else const SizedBox.shrink(),
+                if (_visits[2] > 0) const ExplorerScreen() else const SizedBox.shrink(),
+                if (_visits[3] > 0) const ProfileScreen() else const SizedBox.shrink(),
               ],
             ),
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() {
-          _index = i;
-          _visited.add(i);
-        }),
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.menu_book_outlined), label: context.tr('nav.books')),
-          NavigationDestination(icon: const Icon(Icons.auto_stories_outlined), label: context.tr('nav.manga')),
-          NavigationDestination(icon: const Icon(Icons.search), label: context.tr('nav.explore')),
-          NavigationDestination(icon: const Icon(Icons.person_outline), label: context.tr('nav.profile')),
+      bottomNavigationBar: ShelfTabs(
+        labels: [
+          context.tr('nav.books'),
+          context.tr('nav.manga'),
+          context.tr('nav.explore'),
+          context.tr('nav.profile'),
         ],
+        selected: _index,
+        onSelected: (i) => setState(() {
+          if (i != _index) _visits[i]++;
+          _index = i;
+        }),
       ),
     );
   }

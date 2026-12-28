@@ -3,19 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/constants.dart';
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
 import '../models/library_item.dart';
 import '../providers/auth_provider.dart';
 import '../services/book_service.dart';
 import '../services/library_service.dart';
 import '../services/link_service.dart';
 import '../services/manga_service.dart';
+import '../shelf/pulled_book.dart';
+import '../shelf/shelf.dart';
+import '../shelf/spine_book.dart';
 import '../theme/app_theme.dart';
 import '../utils/concurrency.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/skeletons.dart';
-import 'book_detail_screen.dart';
 import 'friend_comparison_screen.dart';
-import 'manga_detail_screen.dart';
 
 /// TLIO is locked to exactly two people, so there's no add-by-email flow
 /// to build — this list has at most one row: whoever the other allowed
@@ -170,11 +172,11 @@ class _FriendCard extends StatelessWidget {
 
 class _Resolved {
   final LibraryItem item;
-  final String title;
-  final String? coverUrl;
-  final DateTime recency;
+  final TitleInfo info;
 
-  _Resolved({required this.item, required this.title, required this.coverUrl, required this.recency});
+  _Resolved(this.item, this.info);
+
+  DateTime get recency => item.lastActivityAt ?? item.addedAt;
 }
 
 class FriendProfileScreen extends StatefulWidget {
@@ -222,20 +224,10 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
         try {
           if (item.type == 'manga') {
             final details = await manga.getDetails(int.parse(item.sourceId));
-            resolved[i] = _Resolved(
-              item: item,
-              title: details.title,
-              coverUrl: details.coverUrl,
-              recency: item.lastActivityAt ?? item.addedAt,
-            );
+            resolved[i] = _Resolved(item, details.info);
           } else {
             final details = await book.getDetails(item.sourceId);
-            resolved[i] = _Resolved(
-              item: item,
-              title: details.title,
-              coverUrl: details.thumbnailUrl,
-              recency: item.lastActivityAt ?? item.addedAt,
-            );
+            resolved[i] = _Resolved(item, details.info);
           }
         } catch (_) {}
       });
@@ -343,7 +335,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             ),
           ),
         ),
-        const Divider(height: 33, indent: 16, endIndent: 16),
+        const SizedBox(height: 12),
         if (books.isNotEmpty) ..._carousel(context, context.tr('profile.books'), books),
         if (manga.isNotEmpty) ..._carousel(context, context.tr('profile.manga'), manga),
         if (books.isEmpty && manga.isEmpty)
@@ -359,76 +351,31 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
   }
 
   List<Widget> _carousel(BuildContext context, String title, List<_Resolved> items) {
+    const width = 106.0;
     return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-        child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      ),
-      SizedBox(
-        height: 180,
-        child: ListView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          itemCount: items.length,
-          itemBuilder: (context, index) {
-            final r = items[index];
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).push(appRoute(
-                  builder: (_) => r.item.type == 'manga'
-                      ? MangaDetailScreen.preview(id: int.parse(r.item.sourceId))
-                      : BookDetailScreen.preview(id: r.item.sourceId),
-                )),
-                child: SizedBox(
-                  width: 90,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: SizedBox(
-                          width: 90,
-                          height: 120,
-                          child: r.coverUrl != null
-                              ? CachedNetworkImage(
-                                  imageUrl: r.coverUrl!,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (context, url, error) => Container(
-                                    color: context.colorSurfaceVariant,
-                                    alignment: Alignment.center,
-                                    child: Icon(
-                                      r.item.type == 'manga' ? Icons.auto_stories : Icons.menu_book,
-                                      color: context.colorTextSecondary,
-                                    ),
-                                  ),
-                                )
-                              : Container(
-                                  color: context.colorSurfaceVariant,
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    r.item.type == 'manga' ? Icons.auto_stories : Icons.menu_book,
-                                    color: context.colorTextSecondary,
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        r.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, height: 1.2),
-                      ),
-                    ],
-                  ),
+      Shelf(
+        label: title,
+        height: FaceOut.heightFor(width),
+        child: ShelfRow(
+          count: items.length,
+          gap: 14,
+          builder: (context, i) {
+            final r = items[i];
+            return Builder(
+              builder: (context) => FaceOut(
+                info: r.info,
+                width: width,
+                onTap: () => openPreview(
+                  context,
+                  type: r.item.type == 'manga' ? 'manga' : 'book',
+                  sourceId: r.item.sourceId,
+                  info: r.info,
                 ),
               ),
             );
           },
         ),
       ),
-      const SizedBox(height: 12),
     ];
   }
 }

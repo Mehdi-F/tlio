@@ -92,9 +92,9 @@ class SettingsScreen extends StatelessWidget {
       label: Text(label),
       selected: selected,
       onSelected: (_) => context.read<SettingsProvider>().setThemeMode(mode),
-      selectedColor: AppColors.accent,
+      selectedColor: context.colorAccent,
       labelStyle: TextStyle(
-        color: selected ? Colors.black : context.colorTextPrimary,
+        color: selected ? context.colorOnAccent : context.colorTextPrimary,
         fontWeight: FontWeight.w700,
       ),
       backgroundColor: context.colorSurfaceVariant,

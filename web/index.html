@@ -19,11 +19,18 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Ta bibliothèque, ouverte.">
-  <meta name="theme-color" content="#1C1712">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#DDE3E5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1C2227" media="(prefers-color-scheme: dark)">
+  <!-- The wall, from the first moment: the opening goes on from there. -->
+  <style>
+    body { margin: 0; background: #DDE3E5; }
+    @media (prefers-color-scheme: dark) { body { background: #1C2227; } }
+  </style>
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="The Library Is Open">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 

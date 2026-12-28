@@ -1,9 +1,13 @@
-// The app with sample data and in-memory services, for the screen tests.
+// The app with sample data and in-memory services, shared by the pictures of
+// the screens (test_screens/) and the interaction tests (test/screens/).
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart' show User, UserCredential;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -22,6 +26,9 @@ import 'package:tlio/services/book_service.dart';
 import 'package:tlio/services/library_service.dart';
 import 'package:tlio/services/link_service.dart';
 import 'package:tlio/services/manga_service.dart';
+import 'package:tlio/shelf/cover.dart';
+import 'package:tlio/shelf/launch_intro.dart';
+import 'package:tlio/shelf/spine_colors.dart';
 import 'package:tlio/theme/app_theme.dart';
 
 class _FakeUser implements User {
@@ -133,11 +140,10 @@ class FakeLibraryService implements LibraryService {
       _edit(docId, (i) => i.copyWith(pagesTotal: pagesTotal));
 
   @override
-  Future<void> markVolumeRead({
+  Future<void> markVolumes({
     required String uid,
     required String docId,
-    required int volume,
-    required DateTime? readAt,
+    required Map<int, DateTime?> volumes,
     required int volumesRead,
   }) =>
       _edit(
@@ -147,8 +153,8 @@ class FakeLibraryService implements LibraryService {
           lastActivityAt: DateTime.now(),
           volumeReadAt: {
             for (final e in i.volumeReadAt.entries)
-              if (e.key != '$volume') e.key: e.value,
-            '$volume': ?readAt,
+              if (!volumes.containsKey(int.parse(e.key))) e.key: e.value,
+            for (final e in volumes.entries) '${e.key}': ?e.value,
           },
         ),
       );
@@ -166,31 +172,104 @@ class FakeLibraryService implements LibraryService {
 }
 
 class _FakeLinkService implements LinkService {
+  final int? goal;
+
+  _FakeLinkService(this.goal);
+
   @override
   Future<void> ensureProfile({required String uid, String? displayName, String? email, String? photoUrl}) async {}
   @override
-  Stream<Map<int, int>> watchReadingGoals(String uid) => Stream.value(const {});
+  Stream<Map<int, int>> watchReadingGoals(String uid) => Stream.value({DateTime.now().year: ?goal});
   @override
   Future<Map<String, dynamic>?> findOtherUser(String myEmail) async => null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+typedef BookData = (String title, String author, int? pages, String category);
+typedef SeriesData = (String title, int? volumes, String? picture);
+
+/// Books in the public domain, for the pictures of the screens. Their covers
+/// (test_screens/covers) were drawn for the occasion.
+const sampleBooks = <String, BookData>{
+  'le-comte-de-monte-cristo': ('Le Comte de Monte-Cristo', 'Alexandre Dumas', 1400, 'Fiction'),
+  'germinal': ('Germinal', 'Émile Zola', 590, 'Fiction'),
+  'vingt-mille-lieues-sous-les-mers': ('Vingt mille lieues sous les mers', 'Jules Verne', 620, 'Fiction'),
+  'candide': ('Candide', 'Voltaire', 180, 'Fiction'),
+  'madame-bovary': ('Madame Bovary', 'Gustave Flaubert', 530, 'Fiction'),
+  'nana': ('Nana', 'Émile Zola', 500, 'Fiction'),
+  'bel-ami': ('Bel-Ami', 'Guy de Maupassant', 440, 'Fiction'),
+  'dracula': ('Dracula', 'Bram Stoker', 610, 'Fiction'),
+  'le-horla': ('Le Horla', 'Guy de Maupassant', 130, 'Fiction'),
+  'notre-dame-de-paris': ('Notre-Dame de Paris', 'Victor Hugo', 940, 'Fiction'),
+  'cyrano-de-bergerac': ('Cyrano de Bergerac', 'Edmond Rostand', 320, 'Fiction'),
+  'poil-de-carotte': ('Poil de Carotte', 'Jules Renard', 190, 'Fiction'),
+  'les-miserables': ('Les Misérables', 'Victor Hugo', 1900, 'Fiction'),
+  'le-rouge-et-le-noir': ('Le Rouge et le Noir', 'Stendhal', 640, 'Fiction'),
+  'au-bonheur-des-dames': ('Au Bonheur des Dames', 'Émile Zola', 540, 'Fiction'),
+  'frankenstein': ('Frankenstein', 'Mary Shelley', 330, 'Fiction'),
+  'orgueil-et-prejuges': ('Orgueil et Préjugés', 'Jane Austen', 480, 'Fiction'),
+  'l-ile-au-tresor': ("L'Île au trésor", 'R. L. Stevenson', 300, 'Fiction'),
+  'le-tour-du-monde-en-80-jours': ('Le Tour du monde en 80 jours', 'Jules Verne', 310, 'Fiction'),
+  'alice-au-pays-des-merveilles': ('Alice au pays des merveilles', 'Lewis Carroll', 200, 'Fiction'),
+  'la-machine-a-explorer-le-temps': ('La Machine à explorer le temps', 'H. G. Wells', 160, 'Fiction'),
+  'la-dame-aux-camelias': ('La Dame aux camélias', 'Alexandre Dumas fils', 260, 'Fiction'),
+  'therese-raquin': ('Thérèse Raquin', 'Émile Zola', 280, 'Fiction'),
+  'une-vie': ('Une vie', 'Guy de Maupassant', 300, 'Fiction'),
+  'quatrevingt-treize': ('Quatrevingt-treize', 'Victor Hugo', 520, 'Fiction'),
+  'le-magicien-doz': ('Le Magicien d’Oz', 'L. Frank Baum', 220, 'Fiction'),
+  'peter-pan': ('Peter Pan', 'J. M. Barrie', 240, 'Fiction'),
+  'le-fantome-de-lopera': ('Le Fantôme de l’Opéra', 'Gaston Leroux', 420, 'Fiction'),
+  'carmilla': ('Carmilla', 'J. Sheridan Le Fanu', 140, 'Fiction'),
+  'arsene-lupin-gentleman-cambrioleur': ('Arsène Lupin, gentleman cambrioleur', 'Maurice Leblanc', 310, 'Fiction'),
+  'le-mystere-de-la-chambre-jaune': ('Le Mystère de la chambre jaune', 'Gaston Leroux', 340, 'Fiction'),
+  'le-chien-des-baskerville': ('Le Chien des Baskerville', 'Arthur Conan Doyle', 270, 'Fiction'),
+  'les-cimes-bleues': ('Les Cimes bleues', 'Anonyme', 64, 'Comics & Graphic Novels'),
+  'radio-minuit': ('Radio Minuit', 'Anonyme', 56, 'Comics & Graphic Novels'),
+  'le-potager-de-mars': ('Le Potager de Mars', 'Anonyme', 120, 'Comics & Graphic Novels'),
+};
+
+/// Invented.
+const sampleManga = <int, SeriesData>{
+  11: ('Vents du Nord', 12, 'vents'),
+  12: ('Kiyo et la marée', 5, 'maree'),
+  13: ('Atelier Zéro', null, 'atelier'),
+  14: ('Le Clan des brumes', 8, null),
+  15: ('Fosse 9', 6, null),
+  16: ('Grue 47', null, null),
+};
+
 /// Google Books and AniList with a handful of titles.
 class FakeCatalogue {
+  FakeCatalogue()
+      : books = const {
+          'germinal': ('Germinal', 'Émile Zola', 590, 'Fiction'),
+          'horla': ('Le Horla', 'Guy de Maupassant', null, 'Fiction'),
+          'cimes': ('Les Cimes bleues', 'Anonyme', 64, 'Comics & Graphic Novels'),
+        },
+        manga = const {1: ('Vents du Nord', 12, null), 2: ('Atelier Zéro', null, null)},
+        pictures = false;
+
+  FakeCatalogue.sample()
+      : books = sampleBooks,
+        manga = sampleManga,
+        pictures = true;
+
+  final Map<String, BookData> books;
+  final Map<int, SeriesData> manga;
+  final bool pictures;
+
   /// Titles Google can't give at the moment.
   final failing = <String>{};
   Duration delay = Duration.zero;
   int requests = 0;
 
-  static const books = {
-    'germinal': ('Germinal', 'Émile Zola', 590, 'Fiction'),
-    'horla': ('Le Horla', 'Guy de Maupassant', null, 'Fiction'),
-    'cimes': ('Les Cimes bleues', 'Anonyme', 64, 'Comics & Graphic Novels'),
-  };
-  static const manga = {1: ('Vents du Nord', 12), 2: ('Atelier Zéro', null)};
+  static String fileOf(String title) => title
+      .toLowerCase()
+      .replaceAll(RegExp('[éèê]'), 'e')
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
-  static Map<String, dynamic> _book(String id) {
+  Map<String, dynamic> _book(String id) {
     final (title, author, pages, category) = books[id]!;
     return {
       'id': id,
@@ -199,17 +278,23 @@ class FakeCatalogue {
         'authors': [author],
         'pageCount': pages,
         'categories': [category],
-        'description': 'Un résumé.',
+        'description': 'Un court résumé, comme les catalogues en donnent, pour voir la place qu\'il prend sous le livre.',
+        if (pictures) 'imageLinks': {'thumbnail': 'https://covers.test/$id.jpg'},
       },
     };
   }
 
-  static Map<String, dynamic> _series(int id) => {
-        'id': id,
-        'title': {'romaji': manga[id]!.$1},
-        'volumes': manga[id]!.$2,
-        'description': 'Un résumé.',
-      };
+  Map<String, dynamic> _series(int id) {
+    final (title, volumes, picture) = manga[id]!;
+    return {
+      'id': id,
+      'title': {'romaji': title},
+      'volumes': volumes,
+      'coverImage': {'large': pictures ? 'https://covers.test/${fileOf(title)}.jpg' : null, 'color': '#a9446b'},
+      'bannerImage': picture == null ? null : 'https://covers.test/fresque-$picture.jpg',
+      'description': 'Un court résumé.',
+    };
+  }
 
   late final http.Client client = MockClient((request) async {
     requests++;
@@ -223,13 +308,44 @@ class FakeCatalogue {
       return json({'data': {'Page': {'media': [for (final id in ids) _series(id)]}}});
     }
     final id = request.url.pathSegments.last;
-    if (id == 'volumes') return json({'items': [for (final b in books.keys) _book(b)]});
+    if (id == 'volumes') {
+      // Each section of Explorer gets its own few books.
+      final all = books.keys.toList(), start = stableHash(request.url.query) % all.length;
+      return json({'items': [for (var i = 0; i < math.min(7, all.length); i++) _book(all[(start + i) % all.length])]});
+    }
     if (failing.contains(id) || !books.containsKey(id)) return http.Response('{}', 404);
     return json(_book(id));
   });
 }
 
-LibraryItem book(String id, {int? pagesRead, int? pagesTotal, int daysAgo = 1}) => LibraryItem(
+/// Covers from this folder instead of the network.
+void useSampleCovers() {
+  coverProvider = (url) => MemoryImage(File('test_screens/covers/${Uri.parse(url).pathSegments.last}').readAsBytesSync());
+}
+
+Future<void> loadTestFonts() async {
+  const families = {
+    'Barlow': ['Barlow-Medium', 'Barlow-SemiBold', 'Barlow-Bold'],
+    'BarlowCondensed': ['BarlowCondensed-ExtraBold'],
+    'DMSerifDisplay': ['DMSerifDisplay-Regular'],
+    'Bitter': ['Bitter-Bold'],
+    'JosefinSans': ['JosefinSans-Bold'],
+  };
+  for (final e in families.entries) {
+    final loader = FontLoader(e.key);
+    for (final f in e.value) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$f.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  }
+  final root = Platform.environment['FLUTTER_ROOT'];
+  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (root != null && icons.existsSync()) {
+    await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
+  }
+}
+
+LibraryItem book(String id, {int? pagesRead, int? pagesTotal, int daysAgo = 1, bool favorite = false}) => LibraryItem(
       docId: 'book_$id',
       sourceId: id,
       type: 'book',
@@ -238,6 +354,7 @@ LibraryItem book(String id, {int? pagesRead, int? pagesTotal, int daysAgo = 1}) 
       addedAt: DateTime.now().subtract(const Duration(days: 60)),
       pagesRead: pagesRead,
       pagesTotal: pagesTotal,
+      favorite: favorite,
       lastActivityAt: pagesRead == null ? null : DateTime.now().subtract(Duration(days: daysAgo)),
     );
 
@@ -260,6 +377,9 @@ Widget sampleApp({
   FakeCatalogue? catalogue,
   FakeAuthService? auth,
   BodyStore? store,
+  bool dark = true,
+  int? goal,
+  bool intro = false,
 }) {
   final client = (catalogue ?? FakeCatalogue()).client;
   return MultiProvider(
@@ -268,7 +388,7 @@ Widget sampleApp({
       Provider(create: (c) => BookService(client: client, cache: c.read<ApiCache>())),
       Provider(create: (c) => MangaService(client: client, cache: c.read<ApiCache>())),
       Provider<LibraryService>.value(value: library),
-      Provider<LinkService>(create: (_) => _FakeLinkService()),
+      Provider<LinkService>(create: (_) => _FakeLinkService(goal)),
       ChangeNotifierProvider(create: (_) => AuthProvider(auth ?? FakeAuthService())),
       ChangeNotifierProvider(create: (_) => SettingsProvider()),
       ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
@@ -277,7 +397,16 @@ Widget sampleApp({
         create: (c) => TitlesProvider(c.read<BookService>(), c.read<MangaService>(), c.read<ApiCache>()),
       ),
     ],
-    child: MaterialApp(theme: buildAppTheme(isDark: true), home: const AuthGate()),
+    child: RepaintBoundary(
+      key: const ValueKey('shot'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(isDark: dark),
+        home: intro
+            ? LaunchIntro(isReady: (context) => context.read<TitlesProvider>().isReady, child: const AuthGate())
+            : const AuthGate(),
+      ),
+    ),
   );
 }
 

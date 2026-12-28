@@ -13,21 +13,21 @@ class OfflineBanner extends StatelessWidget {
     if (isOnline) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
-      color: AppColors.accent,
+      color: context.colorAccent,
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: SafeArea(
         bottom: false,
         child: Row(
           children: [
             const SizedBox(width: 12),
-            const Icon(Icons.cloud_off, size: 14, color: Colors.black),
+            Icon(Icons.cloud_off, size: 14, color: context.colorOnAccent),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 context.tr('common.offline'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w700),
+                style: TextStyle(color: context.colorOnAccent, fontSize: 11, fontWeight: FontWeight.w700),
               ),
             ),
             const SizedBox(width: 12),

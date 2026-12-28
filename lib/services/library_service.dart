@@ -68,17 +68,18 @@ class LibraryService {
     return _libraryRef(uid).doc(docId).update({'pagesTotal': pagesTotal});
   }
 
-  /// Records or unrecords one volume as read. [volumesRead] is the resulting
-  /// count: both go in the same write, so they can't drift apart.
-  Future<void> markVolumeRead({
+  /// Records volumes as read on a date, or unrecords them (null).
+  /// [volumesRead] is the resulting count: all of it goes in the same write,
+  /// so that they can't drift apart.
+  Future<void> markVolumes({
     required String uid,
     required String docId,
-    required int volume,
-    required DateTime? readAt,
+    required Map<int, DateTime?> volumes,
     required int volumesRead,
   }) {
     return _libraryRef(uid).doc(docId).update({
-      'volumeReadAt.$volume': readAt?.toIso8601String() ?? FieldValue.delete(),
+      for (final e in volumes.entries)
+        'volumeReadAt.${e.key}': e.value?.toIso8601String() ?? FieldValue.delete(),
       'volumesRead': volumesRead,
       'lastActivityAt': DateTime.now().toIso8601String(),
     });

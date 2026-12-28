@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1C1712</color>
+    <color name="ic_launcher_background">#E3E9EB</color>
+    <!-- The wall: what the opening starts on. -->
+    <color name="wall">#DDE3E5</color>
 </resources>

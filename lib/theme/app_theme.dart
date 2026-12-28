@@ -1,23 +1,36 @@
 import 'package:flutter/material.dart';
 
+/// The colours of a library: a plain wall, wooden shelves, and the green of
+/// reading lamps. Everything bright comes from the books.
 class AppColors {
   AppColors._();
 
-  // Dark theme colors
-  static const background = Color(0xFF1C1712);
-  static const surface = Color(0xFF29221A);
-  static const surfaceVariant = Color(0xFF362D22);
-  static const accent = Color(0xFFD97B4F);
-  static const textPrimary = Colors.white;
-  static const textSecondary = Color(0xFFAFA396);
+  // Dark theme, and the yearly recap, which is always dark.
+  static const background = Color(0xFF1C2227);
+  static const deep = Color(0xFF12171B);
+  static const surface = Color(0xFF262E34);
+  static const surfaceVariant = Color(0xFF3B454C);
+  static const accent = Color(0xFF6CCDB2);
+  static const onAccent = Color(0xFF0C211B);
+  static const textPrimary = Color(0xFFEEF1F2);
+  static const textSecondary = Color(0xFFA5B0B7);
 
-  // Light theme colors
-  static const lightBackground = Color(0xFFFAF6EF);
-  static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSurfaceVariant = Color(0xFFF0E9DD);
-  static const lightTextPrimary = Colors.black;
-  static const lightTextSecondary = Color(0xFF6B6153);
+  // Light theme
+  static const lightBackground = Color(0xFFDDE3E5);
+  static const lightDeep = Color(0xFFC6CFD2);
+  static const lightSurface = Color(0xFFF3F6F6);
+  static const lightSurfaceVariant = Color(0xFFB4BFC4);
+  static const lightAccent = Color(0xFF1F6B5A);
+  static const lightOnAccent = Color(0xFFFFFFFF);
+  static const lightTextPrimary = Color(0xFF1B2126);
+  static const lightTextSecondary = Color(0xFF4F5B62);
 }
+
+/// Titles, figures and labels.
+const displayFont = 'BarlowCondensed';
+
+TextStyle displayStyle(double size, {Color? color, double height = 1.05}) =>
+    TextStyle(fontFamily: displayFont, fontWeight: FontWeight.w800, fontSize: size, height: height, color: color);
 
 /// AppColors' fields are fixed dark-mode values by themselves — widgets that
 /// referenced them directly stayed dark even when the user picked light
@@ -25,96 +38,105 @@ class AppColors {
 /// [Theme], the same way [buildAppTheme] already does for Material's own
 /// widgets (AppBar, Chip, etc).
 extension AppColorsContext on BuildContext {
-  bool get _isDarkMode => Theme.of(this).brightness == Brightness.dark;
-  Color get colorBackground => _isDarkMode ? AppColors.background : AppColors.lightBackground;
-  Color get colorSurface => _isDarkMode ? AppColors.surface : AppColors.lightSurface;
-  Color get colorSurfaceVariant => _isDarkMode ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
-  Color get colorTextPrimary => _isDarkMode ? AppColors.textPrimary : AppColors.lightTextPrimary;
-  Color get colorTextSecondary => _isDarkMode ? AppColors.textSecondary : AppColors.lightTextSecondary;
+  bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
+
+  /// The wall behind the shelves.
+  Color get colorBackground => isDarkMode ? AppColors.background : AppColors.lightBackground;
+
+  /// The wall in the shadow of a shelf.
+  Color get colorDeep => isDarkMode ? AppColors.deep : AppColors.lightDeep;
+  Color get colorSurface => isDarkMode ? AppColors.surface : AppColors.lightSurface;
+  Color get colorSurfaceVariant => isDarkMode ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
+  Color get colorAccent => isDarkMode ? AppColors.accent : AppColors.lightAccent;
+  Color get colorOnAccent => isDarkMode ? AppColors.onAccent : AppColors.lightOnAccent;
+  Color get colorTextPrimary => isDarkMode ? AppColors.textPrimary : AppColors.lightTextPrimary;
+  Color get colorTextSecondary => isDarkMode ? AppColors.textSecondary : AppColors.lightTextSecondary;
 }
 
 ThemeData buildAppTheme({bool isDark = true}) {
   final bg = isDark ? AppColors.background : AppColors.lightBackground;
   final surface = isDark ? AppColors.surface : AppColors.lightSurface;
-  final surfaceVariant = isDark ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
+  final line = isDark ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
+  final accent = isDark ? AppColors.accent : AppColors.lightAccent;
+  final onAccent = isDark ? AppColors.onAccent : AppColors.lightOnAccent;
   final textPrimary = isDark ? AppColors.textPrimary : AppColors.lightTextPrimary;
   final textSecondary = isDark ? AppColors.textSecondary : AppColors.lightTextSecondary;
-  final dividerColor = isDark ? const Color(0xFF3A3024) : const Color(0xFFE6DDCC);
+  final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+  const buttonText = TextStyle(fontFamily: 'Barlow', fontWeight: FontWeight.w600, fontSize: 15);
 
   final base = ThemeData(
     useMaterial3: true,
     brightness: isDark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.accent,
+      seedColor: accent,
       brightness: isDark ? Brightness.dark : Brightness.light,
-      primary: AppColors.accent,
+      primary: accent,
+      onPrimary: onAccent,
       surface: surface,
+      onSurface: textPrimary,
     ),
     scaffoldBackgroundColor: bg,
     // Bundled: downloaded at runtime, text first showed in another font.
-    fontFamily: 'Inter',
+    fontFamily: 'Barlow',
   );
 
   return base.copyWith(
+    textTheme: base.textTheme.apply(bodyColor: textPrimary, displayColor: textPrimary),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       foregroundColor: textPrimary,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w700),
+      titleTextStyle: displayStyle(24, color: textPrimary),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: bg,
-      indicatorColor: Colors.transparent,
-      labelTextStyle: WidgetStateProperty.resolveWith((states) {
-        final selected = states.contains(WidgetState.selected);
-        return TextStyle(
-          fontSize: 11,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? AppColors.accent : textSecondary,
-        );
-      }),
-      iconTheme: WidgetStateProperty.resolveWith((states) {
-        final selected = states.contains(WidgetState.selected);
-        return IconThemeData(color: selected ? AppColors.accent : textSecondary);
-      }),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      titleTextStyle: displayStyle(23, color: textPrimary),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: textPrimary,
+      contentTextStyle: buttonText.copyWith(color: bg),
+      // The other theme's accent: the bar is light in the dark and dark in
+      // the light.
+      actionTextColor: isDark ? AppColors.lightAccent : AppColors.accent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     listTileTheme: ListTileThemeData(textColor: textPrimary, iconColor: textSecondary),
-    dividerTheme: DividerThemeData(color: dividerColor, thickness: 1, space: 1),
-    tabBarTheme: TabBarThemeData(
-      labelColor: textPrimary,
-      unselectedLabelColor: textSecondary,
-      indicatorColor: textPrimary,
-      labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-    ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.accent),
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) return AppColors.accent;
-        return Colors.transparent;
-      }),
-      checkColor: const WidgetStatePropertyAll(Colors.black),
-    ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
+    inputDecorationTheme: InputDecorationTheme(hintStyle: TextStyle(color: textSecondary)),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.accent,
-        foregroundColor: Colors.black,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        backgroundColor: accent,
+        foregroundColor: onAccent,
+        minimumSize: const Size(64, 48),
+        shape: buttonShape,
+        textStyle: buttonText,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: textPrimary,
+        backgroundColor: surface,
+        minimumSize: const Size(48, 48),
+        side: BorderSide(color: line),
+        shape: buttonShape,
+        textStyle: buttonText,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: AppColors.accent,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
-      ),
+      style: TextButton.styleFrom(foregroundColor: accent, minimumSize: const Size(48, 48), textStyle: buttonText),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: surfaceVariant,
-      selectedColor: AppColors.accent,
+      backgroundColor: surface,
+      selectedColor: accent,
       labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700),
-      side: BorderSide.none,
+      secondaryLabelStyle: TextStyle(color: onAccent, fontWeight: FontWeight.w600),
+      side: BorderSide(color: line),
     ),
   );
 }

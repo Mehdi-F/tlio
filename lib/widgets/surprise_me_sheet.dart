@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
@@ -7,10 +6,9 @@ import '../logic/progress.dart';
 import '../models/library_item.dart';
 import '../providers/library_provider.dart';
 import '../providers/titles_provider.dart';
-import '../screens/book_detail_screen.dart';
-import '../screens/manga_detail_screen.dart';
+import '../shelf/cover.dart';
+import '../shelf/pulled_book.dart';
 import '../theme/app_theme.dart';
-import 'app_page_route.dart';
 
 class _Candidate {
   final LibraryItem item;
@@ -19,7 +17,6 @@ class _Candidate {
   _Candidate(this.item, this.info);
 
   String get title => info.title;
-  String? get coverUrl => info.coverUrl;
 }
 
 /// Meant to bring out something untouched: anything already started is left
@@ -61,11 +58,9 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
   void _open() {
     final pick = _pick;
     if (pick == null) return;
-    Navigator.of(context).pop();
-    Navigator.of(context).push(appRoute(
-      builder: (_) =>
-          pick.item.type == 'manga' ? MangaDetailScreen(libraryItem: pick.item) : BookDetailScreen(libraryItem: pick.item),
-    ));
+    // This sheet is gone once closed: the page opens from what is under it.
+    final below = Navigator.of(context)..pop();
+    openItem(below.context, pick.item, pick.info, fly: false);
   }
 
   @override
@@ -78,7 +73,7 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.tr('surprise.title'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            Text(context.tr('surprise.title'), style: displayStyle(23)),
             const SizedBox(height: 20),
             if (pick == null)
               SizedBox(
@@ -89,32 +84,16 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
               )
             else ...[
               SizedBox(
+                width: 147,
                 height: 220,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: pick.coverUrl != null
-                      ? CachedNetworkImage(
-                          imageUrl: pick.coverUrl!,
-                          fit: BoxFit.cover,
-                          errorWidget: (context, url, error) => Container(
-                            color: context.colorSurfaceVariant,
-                            alignment: Alignment.center,
-                            child: Icon(
-                              pick.item.type == 'manga' ? Icons.auto_stories : Icons.menu_book,
-                              color: context.colorTextSecondary,
-                              size: 48,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          color: context.colorSurfaceVariant,
-                          alignment: Alignment.center,
-                          child: Icon(
-                            pick.item.type == 'manga' ? Icons.auto_stories : Icons.menu_book,
-                            color: context.colorTextSecondary,
-                            size: 48,
-                          ),
-                        ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: CoverFront(
+                    key: ValueKey(pick.item.docId),
+                    url: pick.info.coverUrl,
+                    title: pick.info.title,
+                    author: pick.info.author,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
