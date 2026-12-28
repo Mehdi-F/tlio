@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../config/google_books_config.dart';
@@ -6,54 +5,47 @@ import '../config/constants.dart';
 import '../exceptions/app_exception.dart';
 import '../logic/isbn_match.dart';
 import '../models/book_models.dart';
-import 'response_cache.dart';
+import 'api_cache.dart';
 
 class BookService {
   final http.Client _client;
-  final _diskCache = ResponseCache(
-    name: 'googlebooks_cache',
-    ttl: AppConstants.cacheTtl,
-    legacyPrefsPrefix: 'googlebooks_cache:',
-  );
+  final ApiCache _cache;
 
-  BookService({http.Client? client}) : _client = client ?? http.Client();
+  BookService({http.Client? client, ApiCache? cache})
+      : _client = client ?? http.Client(),
+        _cache = cache ?? ApiCache();
 
   static const _requestTimeout = AppConstants.requestTimeout;
 
-  final Map<String, Future<String>> _memoryCache = {};
+  /// Goes back to Google the next time each title is needed.
+  Future<void> clearCache() => _cache.clear();
 
-  void clearCache() {
-    _memoryCache.clear();
-    unawaited(_diskCache.clear());
+  Future<T> _cached<T>(
+    String key,
+    Uri uri,
+    String errorLabel,
+    Duration freshFor,
+    T Function(Map<String, dynamic> json) parse,
+  ) async {
+    final body = await _cache.get(key, freshFor: freshFor, fetch: () => _fetch(uri, errorLabel));
+    try {
+      return parse(jsonDecode(body) as Map<String, dynamic>);
+    } catch (e) {
+      _cache.drop(key);
+      throw GoogleBooksException('$errorLabel: unreadable answer ($e)');
+    }
   }
 
-  Future<String> _cachedBody(String key, Uri uri, String errorLabel) {
-    final existing = _memoryCache[key];
-    if (existing != null) return existing;
-    final future = _fetchBody(key, uri, errorLabel).catchError((Object e, StackTrace st) {
-      _memoryCache.remove(key);
-      throw e;
-    });
-    _memoryCache[key] = future;
-    return future;
-  }
-
-  Future<String> _fetchBody(String key, Uri uri, String errorLabel) async {
-    final fresh = await _diskCache.readFresh(key);
-    if (fresh != null) return fresh;
-
+  Future<String> _fetch(Uri uri, String errorLabel) async {
     try {
       final response = await _getWithRetry(uri);
       if (response.statusCode != 200) {
         throw GoogleBooksException('$errorLabel failed', statusCode: response.statusCode);
       }
-      unawaited(_diskCache.write(key, response.body));
       return response.body;
+    } on GoogleBooksException {
+      rethrow;
     } catch (e) {
-      // A stale copy still opens the title, which beats an outright failure.
-      final stale = await _diskCache.readStale(key);
-      if (stale != null) return stale;
-      if (e is GoogleBooksException) rethrow;
       throw GoogleBooksException('$errorLabel failed: $e');
     }
   }
@@ -177,21 +169,26 @@ class BookService {
     return parseBnfRecord(utf8.decode(response.bodyBytes));
   }
 
-  Future<BookDetails> getDetails(String id) async {
-    final uri = _withKey(Uri.parse('${GoogleBooksConfig.baseUrl}/volumes/$id'));
-    final body = await _cachedBody('details:$id', uri, 'Get book details');
-    return BookDetails.fromJson(jsonDecode(body) as Map<String, dynamic>);
-  }
+  Future<BookDetails> getDetails(String id) => _cached(
+        'gb:details:$id',
+        _withKey(Uri.parse('${GoogleBooksConfig.baseUrl}/volumes/$id')),
+        'Get book details',
+        const Duration(days: 7),
+        BookDetails.fromJson,
+      );
 
   /// Google Books has no trending/bestseller endpoint, so "discover" is a
   /// subject-search browse row instead — cached like details, unlike search.
-  Future<List<BookSearchResult>> discover(String subject) async {
-    final uri = _withKey(Uri.parse('${GoogleBooksConfig.baseUrl}/volumes').replace(
-      queryParameters: {'q': 'subject:$subject', 'orderBy': 'relevance', 'maxResults': '15'},
-    ));
-    final body = await _cachedBody('discover:$subject', uri, 'Discover books');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    final items = decoded['items'] as List<dynamic>? ?? [];
-    return items.map((i) => BookSearchResult.fromJson(i as Map<String, dynamic>)).toList();
-  }
+  Future<List<BookSearchResult>> discover(String subject) => _cached(
+        'gb:discover:$subject',
+        _withKey(Uri.parse('${GoogleBooksConfig.baseUrl}/volumes').replace(
+          queryParameters: {'q': 'subject:$subject', 'orderBy': 'relevance', 'maxResults': '15'},
+        )),
+        'Discover books',
+        const Duration(hours: 12),
+        (json) => [
+          for (final i in json['items'] as List<dynamic>? ?? const [])
+            BookSearchResult.fromJson(i as Map<String, dynamic>),
+        ],
+      );
 }

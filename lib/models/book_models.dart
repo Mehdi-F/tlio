@@ -81,6 +81,12 @@ class BookDetails {
     required this.categories,
   });
 
+  static final _comicWords = RegExp(r'comic|graphic novel|bandes? dessin', caseSensitive: false);
+
+  /// Whether Google files it under comics. Nothing in the app ever asked, so
+  /// every BD was stored as a book and the BD tab stayed empty.
+  bool get isComic => categories.any(_comicWords.hasMatch);
+
   factory BookDetails.fromJson(Map<String, dynamic> json) {
     final info = json['volumeInfo'] as Map<String, dynamic>? ?? {};
     final images = info['imageLinks'] as Map<String, dynamic>?;

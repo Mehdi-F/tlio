@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n/localization_context.dart';
+import '../models/library_item.dart';
 import '../theme/app_theme.dart';
 
 enum LibrarySort { lastActivity, lastAdded, alphabetical }
@@ -105,3 +106,20 @@ class LibrarySortButton extends StatelessWidget {
 }
 
 int compareLibraryByTitle(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+
+/// Sorts [items] in place. [titleOf] may not know a title yet: those come
+/// last in alphabetical order.
+void sortLibrary(List<LibraryItem> items, LibrarySort sort, String? Function(LibraryItem) titleOf) {
+  switch (sort) {
+    case LibrarySort.lastActivity:
+      items.sort((a, b) => (b.lastActivityAt ?? b.addedAt).compareTo(a.lastActivityAt ?? a.addedAt));
+    case LibrarySort.lastAdded:
+      items.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    case LibrarySort.alphabetical:
+      items.sort((a, b) {
+        final x = titleOf(a), y = titleOf(b);
+        if (x == null || y == null) return x == y ? 0 : (x == null ? 1 : -1);
+        return compareLibraryByTitle(x, y);
+      });
+  }
+}

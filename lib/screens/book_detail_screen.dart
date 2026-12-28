@@ -3,15 +3,14 @@ import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
 import '../models/book_models.dart';
 import '../models/library_item.dart';
-import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/book_service.dart';
-import '../services/library_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
 import '../widgets/completion_celebration.dart';
 import '../widgets/detail_banner.dart';
 import '../widgets/expandable_text.dart';
+import '../widgets/library_edits.dart';
 import '../widgets/skeletons.dart';
 
 class BookDetailScreen extends StatefulWidget {
@@ -39,15 +38,12 @@ class BookDetailScreen extends StatefulWidget {
   State<BookDetailScreen> createState() => _BookDetailScreenState();
 }
 
-class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerProviderStateMixin {
+class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerProviderStateMixin, LibraryEdits {
   late final CompletionCelebrator _celebrator;
-  LibraryItem? _libraryItem;
-  bool _favorite = false;
   BookDetails? _details;
   bool _loadError = false;
-  Future<LibraryItem?>? _addFuture;
   final _pageController = TextEditingController();
-  bool _pageControllerSeeded = false;
+  final _pageFocus = FocusNode();
 
   @override
   void initState() {
@@ -55,40 +51,29 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
     // Created up front rather than lazily: a lazy first touch from dispose()
     // would build the ticker on a deactivated element and assert.
     _celebrator = CompletionCelebrator(vsync: this);
-    // Explorer's search/discover results always open via .preview (no
-    // LibraryItem in hand), even for titles already in the library — without
-    // this lookup the button always read "Ajouter" regardless of actual
-    // state, since it only ever checked widget.libraryItem.
-    _libraryItem = widget.libraryItem ?? _findExisting();
-    _favorite = _libraryItem?.favorite ?? false;
+    // Explorer always opens titles without an item in hand, even those
+    // already in the library.
+    item = widget.libraryItem ?? context.read<LibraryProvider>().find(widget.type, widget.sourceId);
+    _pageController.text = '${item?.pagesRead ?? 0}';
+    // A number typed and left there, without the keyboard's own button, used
+    // to be lost.
+    _pageFocus.addListener(() {
+      if (!_pageFocus.hasFocus) _submitPages();
+    });
     _load();
-  }
-
-  LibraryItem? _findExisting() {
-    final items = context.read<LibraryProvider>().items;
-    for (final i in items) {
-      if (i.type == widget.type && i.sourceId == widget.sourceId) return i;
-    }
-    return null;
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _pageFocus.dispose();
     _celebrator.dispose();
     super.dispose();
   }
 
-  /// Only sets the field's initial text once — after that the field is the
-  /// user's to edit, and _updatePages keeps it in sync on every change.
-  void _seedPageController(int pagesRead) {
-    if (_pageControllerSeeded) return;
-    _pageControllerSeeded = true;
-    _pageController.text = '$pagesRead';
-  }
-
   Future<void> _load() async {
     final book = context.read<BookService>();
+    if (_loadError) setState(() => _loadError = false);
     try {
       final details = await book.getDetails(widget.sourceId);
       if (mounted) setState(() => _details = details);
@@ -97,93 +82,72 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
     }
   }
 
-  Future<LibraryItem?> _ensureAdded() {
-    final current = _libraryItem;
-    if (current != null) return Future.value(current);
-    return _addFuture ??= _doAdd();
-  }
+  @override
+  LibraryItem addItem() => add(
+        sourceId: widget.sourceId,
+        type: widget.type,
+        source: 'googlebooks',
+        pagesTotal: _details?.pageCount,
+      );
 
-  Future<LibraryItem?> _doAdd() async {
-    final uid = context.read<AuthProvider>().user!.uid;
-    final item = await context.read<LibraryService>().addToLibrary(
-      uid: uid,
-      sourceId: widget.sourceId,
-      type: widget.type,
-      source: 'googlebooks',
-      pagesTotal: _details?.pageCount,
-    );
-    if (mounted) setState(() => _libraryItem = item);
-    return item;
-  }
+  /// The user's own number of pages if they gave one, or the catalogue's.
+  int? get _total => item?.pagesTotal ?? _details?.pageCount;
 
-  Future<void> _remove() async {
-    final item = _libraryItem;
-    if (item == null) return;
-    final uid = context.read<AuthProvider>().user!.uid;
-    await context.read<LibraryService>().removeFromLibrary(uid: uid, docId: item.docId);
-    if (mounted) Navigator.of(context).maybePop();
-  }
-
-  Future<void> _toggleFavorite() async {
-    // Flip instantly, even if not added yet — same rationale as Showtime's
-    // _toggleFavorite: awaiting _ensureAdded() first would make favoriting
-    // a preview book wait on a full addToLibrary round-trip before the
-    // heart visually changed at all.
-    //
-    // uid/libraryService are captured before the await on purpose: reading
-    // them via context *after* an await is what broke this — if the user
-    // navigates away while _ensureAdded() is still in flight (e.g. taps
-    // "Marquer comme terminé" then immediately backs out), the widget is
-    // disposed by the time the await resolves, context.read throws, and
-    // the actual Firestore write never happens — even though the item
-    // looked added in the meantime.
-    final newValue = !_favorite;
-    final previous = _favorite;
-    setState(() => _favorite = newValue);
-    final uid = context.read<AuthProvider>().user!.uid;
-    final libraryService = context.read<LibraryService>();
-    final item = await _ensureAdded();
-    if (item == null) {
-      if (mounted) setState(() => _favorite = previous);
+  void _submitPages() {
+    final typed = int.tryParse(_pageController.text.trim());
+    final read = item?.pagesRead ?? 0;
+    if (typed == null || typed == read) {
+      _pageController.text = '$read';
       return;
     }
-    try {
-      await libraryService.toggleFavorite(uid: uid, docId: item.docId, favorite: newValue);
-      if (mounted) setState(() => _libraryItem = item.copyWith(favorite: newValue));
-    } catch (_) {
-      if (mounted) setState(() => _favorite = previous);
+    _setPages(typed);
+  }
+
+  void _setPages(int pages) {
+    final total = _total;
+    final before = item?.pagesRead ?? 0;
+    final read = pages.clamp(0, total ?? 1 << 30);
+    _pageController.text = '$read';
+    if (read == before) return;
+    final current = ensureAdded();
+    setState(() => item = current.copyWith(pagesRead: read, lastActivityAt: DateTime.now()));
+    save(library.updateBookProgress(uid: uid, docId: current.docId, pagesRead: read));
+    // Only on the step that crosses the last page.
+    if (total != null && before < total && read >= total) {
+      _celebrator.play(context, label: context.tr('celebrate.readCompleted'), coverUrl: _details?.thumbnailUrl);
     }
   }
 
-  Future<void> _updatePages(int pagesRead) async {
-    final pageCount = _details?.pageCount;
-    final clamped = pageCount != null ? pagesRead.clamp(0, pageCount) : pagesRead.clamp(0, 1 << 30);
-    // Same fix as _toggleFavorite: capture these before the await so the
-    // write still goes through even if the screen's been popped by the
-    // time _ensureAdded() resolves.
-    final uid = context.read<AuthProvider>().user!.uid;
-    final libraryService = context.read<LibraryService>();
-    final pagesBefore = _libraryItem?.pagesRead ?? 0;
-    final item = await _ensureAdded();
-    if (item == null) return;
-    await libraryService.updateBookProgress(
-      uid: uid,
-      docId: item.docId,
-      pagesRead: clamped,
+  Future<void> _editTotal() async {
+    final controller = TextEditingController(text: _total?.toString() ?? '');
+    final total = await showDialog<int>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: context.colorSurface,
+        title: Text(context.tr(_total == null ? 'books.setTotal' : 'books.editTotal')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(helperText: context.tr('books.totalHint')),
+          onSubmitted: (v) => Navigator.of(dialog).pop(int.tryParse(v.trim())),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(), child: Text(context.tr('common.cancel'))),
+          FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(int.tryParse(controller.text.trim())),
+            child: Text(context.tr('common.save')),
+          ),
+        ],
+      ),
     );
-    if (mounted) {
-      setState(() => _libraryItem = item.copyWith(pagesRead: clamped));
-      _pageController.text = '$clamped';
-      // Only on the step that crosses the last page — not when re-saving a
-      // book that was already finished.
-      if (pageCount != null && pagesBefore < pageCount && clamped >= pageCount) {
-        _celebrator.play(
-          context,
-          label: context.tr('celebrate.readCompleted'),
-          coverUrl: _details?.thumbnailUrl,
-        );
-      }
-    }
+    // Not before the dialog is gone: it still uses it while closing.
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    if (total == null || total <= 0 || !mounted) return;
+    final current = ensureAdded();
+    setState(() => item = current.copyWith(pagesTotal: total));
+    save(library.setPagesTotal(uid: uid, docId: current.docId, pagesTotal: total));
+    if ((current.pagesRead ?? 0) > total) _setPages(total);
   }
 
   AppBar _minimalAppBar() => AppBar(
@@ -203,11 +167,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Impossible de charger ce titre.',
+                  context.tr('detail.loadError'),
                   style: TextStyle(color: context.colorTextSecondary),
                 ),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _load, child: const Text('Réessayer')),
+                FilledButton(onPressed: _load, child: Text(context.tr('common.retry'))),
               ],
             ),
           ),
@@ -216,8 +180,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
       return Scaffold(appBar: _minimalAppBar(), body: const DetailScreenSkeleton());
     }
 
-    final item = _libraryItem;
-    final pageCount = details.pageCount;
+    final item = this.item;
+    final total = _total;
+    final read = item?.pagesRead ?? 0;
 
     return Scaffold(
       body: SafeArea(
@@ -229,9 +194,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
               coverUrl: details.thumbnailUrl,
               title: details.title,
               inLibrary: item != null,
-              favorite: _favorite,
-              onToggleFavorite: _toggleFavorite,
-              onRemove: _remove,
+              favorite: item?.favorite ?? false,
+              onToggleFavorite: toggleFavorite,
+              onRemove: remove,
             ),
             Padding(
               padding: const EdgeInsets.all(16),
@@ -247,51 +212,56 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
                   ],
                   ExpandableText(text: details.description),
                   const SizedBox(height: 24),
-                  if (pageCount != null) ...[
-                    Builder(builder: (context) {
-                      _seedPageController(item?.pagesRead ?? 0);
-                      final pagesRead = item?.pagesRead ?? 0;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$pagesRead/$pageCount ${context.tr('books.pagesProgress')}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              _PageStepButton(label: '-10', onTap: () => _updatePages(pagesRead - 10)),
-                              const SizedBox(width: 6),
-                              _PageStepButton(label: '-1', onTap: () => _updatePages(pagesRead - 1)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _pageController,
-                                  textAlign: TextAlign.center,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
-                                  onSubmitted: (v) => _updatePages(int.tryParse(v) ?? pagesRead),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              _PageStepButton(label: '+1', onTap: () => _updatePages(pagesRead + 1)),
-                              const SizedBox(width: 6),
-                              _PageStepButton(label: '+10', onTap: () => _updatePages(pagesRead + 10)),
-                            ],
-                          ),
-                          if (pagesRead < pageCount) ...[
-                            const SizedBox(height: 8),
-                            Center(
-                              child: TextButton(
-                                onPressed: () => _updatePages(pageCount),
-                                child: Text(context.tr('books.markFinished')),
-                              ),
-                            ),
-                          ],
-                        ],
-                      );
-                    }),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          // Without a total this whole part used to be
+                          // missing: such a book could never be followed.
+                          total == null
+                              ? context.tr('books.totalUnknown')
+                              : '$read/$total ${context.tr('books.pagesProgress')}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        tooltip: context.tr(total == null ? 'books.setTotal' : 'books.editTotal'),
+                        onPressed: _editTotal,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _PageStepButton(label: '-10', onTap: () => _setPages(read - 10)),
+                      const SizedBox(width: 6),
+                      _PageStepButton(label: '-1', onTap: () => _setPages(read - 1)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _pageController,
+                          focusNode: _pageFocus,
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+                          onTapOutside: (_) => _pageFocus.unfocus(),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _PageStepButton(label: '+1', onTap: () => _setPages(read + 1)),
+                      const SizedBox(width: 6),
+                      _PageStepButton(label: '+10', onTap: () => _setPages(read + 10)),
+                    ],
+                  ),
+                  if (total != null && read < total) ...[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => _setPages(total),
+                        child: Text(context.tr('books.markFinished')),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -305,7 +275,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
         child: AnimatedOpacity(
           opacity: item == null ? 1 : 0,
           duration: const Duration(milliseconds: 300),
-          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: _ensureAdded),
+          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded),
         ),
       ),
     );

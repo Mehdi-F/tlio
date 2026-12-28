@@ -3,88 +3,58 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
 import '../models/library_item.dart';
 import '../providers/library_provider.dart';
+import '../providers/titles_provider.dart';
 import '../screens/book_detail_screen.dart';
 import '../screens/manga_detail_screen.dart';
-import '../services/book_service.dart';
-import '../services/manga_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/concurrency.dart';
 import 'app_page_route.dart';
 
 class _Candidate {
   final LibraryItem item;
-  final String? title;
-  final String? coverUrl;
+  final TitleInfo info;
 
-  _Candidate({required this.item, required this.title, required this.coverUrl});
+  _Candidate(this.item, this.info);
+
+  String get title => info.title;
+  String? get coverUrl => info.coverUrl;
 }
 
+/// Meant to bring out something untouched: anything already started is left
+/// out, not only what is finished. Favourites count double.
 void showSurpriseMeSheet(BuildContext context) {
-  final items = context.read<LibraryProvider>().items;
+  final titles = context.read<TitlesProvider>();
+  final candidates = [
+    for (final i in context.read<LibraryProvider>().items)
+      if (!isStarted(i))
+        if (titles[i] case final info?) _Candidate(i, info),
+  ];
   showModalBottomSheet(
     context: context,
     backgroundColor: context.colorSurface,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (_) => _SurpriseSheet(items: items, book: context.read<BookService>(), manga: context.read<MangaService>()),
+    builder: (_) => _SurpriseSheet(pool: [...candidates, ...candidates.where((c) => c.item.favorite)]),
   );
 }
 
 class _SurpriseSheet extends StatefulWidget {
-  final List<LibraryItem> items;
-  final BookService book;
-  final MangaService manga;
+  final List<_Candidate> pool;
 
-  const _SurpriseSheet({required this.items, required this.book, required this.manga});
+  const _SurpriseSheet({required this.pool});
 
   @override
   State<_SurpriseSheet> createState() => _SurpriseSheetState();
 }
 
 class _SurpriseSheetState extends State<_SurpriseSheet> {
-  List<_Candidate> _pool = [];
-  _Candidate? _pick;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _buildPool();
-  }
-
-  /// Surprise-me is meant to surface something untouched, not just
-  /// something unfinished — so it excludes anything with any read progress
-  /// at all, not only titles that are already fully finished.
-  Future<void> _buildPool() async {
-    final candidates = <_Candidate>[];
-    await forEachBounded(widget.items, 8, (item) async {
-      final started = item.type == 'manga' ? (item.volumesRead ?? 0) > 0 : (item.pagesRead ?? 0) > 0;
-      if (started) return;
-      try {
-        if (item.type == 'manga') {
-          final details = await widget.manga.getDetails(int.parse(item.sourceId));
-          candidates.add(_Candidate(item: item, title: details.title, coverUrl: details.coverUrl));
-        } else {
-          final details = await widget.book.getDetails(item.sourceId);
-          candidates.add(_Candidate(item: item, title: details.title, coverUrl: details.thumbnailUrl));
-        }
-      } catch (_) {}
-    });
-    if (!mounted) return;
-    final pool = [...candidates, ...candidates.where((c) => c.item.favorite)];
-    setState(() {
-      _pool = pool;
-      _pick = pool.isEmpty ? null : pool[Random().nextInt(pool.length)];
-      _loading = false;
-    });
-  }
+  late _Candidate? _pick = widget.pool.isEmpty ? null : widget.pool[Random().nextInt(widget.pool.length)];
 
   void _reroll() {
-    if (_pool.length <= 1) return;
-    final current = _pick;
-    final candidates = current == null ? _pool : _pool.where((c) => c.item.docId != current.item.docId).toList();
+    final candidates = widget.pool.where((c) => c.item.docId != _pick?.item.docId).toList();
+    if (candidates.isEmpty) return;
     setState(() => _pick = candidates[Random().nextInt(candidates.length)]);
   }
 
@@ -110,9 +80,7 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
           children: [
             Text(context.tr('surprise.title'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             const SizedBox(height: 20),
-            if (_loading)
-              const SizedBox(height: 220, child: Center(child: CircularProgressIndicator()))
-            else if (pick == null)
+            if (pick == null)
               SizedBox(
                 height: 120,
                 child: Center(
@@ -151,7 +119,7 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                pick.title ?? context.tr('surprise.notFound'),
+                pick.title,
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                 textAlign: TextAlign.center,
                 maxLines: 2,
@@ -166,7 +134,7 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
-              child: TextButton(onPressed: pick == null || _loading ? null : _reroll, child: Text(context.tr('surprise.reroll'))),
+              child: TextButton(onPressed: pick == null ? null : _reroll, child: Text(context.tr('surprise.reroll'))),
             ),
           ],
         ),

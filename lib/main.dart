@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'theme/app_theme.dart';
+import 'services/api_cache.dart';
 import 'services/auth_service.dart';
 import 'services/library_service.dart';
 import 'services/link_service.dart';
@@ -13,6 +16,7 @@ import 'providers/auth_provider.dart';
 import 'providers/connectivity_provider.dart';
 import 'providers/library_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/titles_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
 
@@ -30,14 +34,22 @@ class TlioApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        Provider(create: (_) => BookService()),
-        Provider(create: (_) => MangaService()),
+        Provider(create: (_) => ApiCache()),
+        Provider(create: (context) => BookService(cache: context.read<ApiCache>())),
+        Provider(create: (context) => MangaService(cache: context.read<ApiCache>())),
         Provider(create: (_) => LibraryService()),
         Provider(create: (_) => LinkService()),
         ChangeNotifierProvider(create: (_) => AuthProvider(AuthService())),
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         ChangeNotifierProvider(create: (context) => LibraryProvider(context.read<LibraryService>())),
+        ChangeNotifierProvider(
+          create: (context) => TitlesProvider(
+            context.read<BookService>(),
+            context.read<MangaService>(),
+            context.read<ApiCache>(),
+          ),
+        ),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {
@@ -66,17 +78,75 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().user;
-    if (user == null) {
-      return const LoginScreen();
-    }
-    context.read<LibraryProvider>().watch(user.uid);
-    context.read<LinkService>().ensureProfile(
-          uid: user.uid,
-          displayName: user.displayName,
-          email: user.email,
-          photoUrl: user.photoURL,
-        );
-    return const HomeShell();
+    final auth = context.watch<AuthProvider>();
+    // Plain background while the previous session is restored: this used to
+    // show the sign-in screen for a moment at every launch.
+    if (auth.isRestoring) return const Scaffold();
+    final user = auth.user;
+    if (user == null) return const LoginScreen();
+    return _SignedInSession(
+      key: ValueKey(user.uid),
+      uid: user.uid,
+      displayName: user.displayName,
+      email: user.email,
+      photoUrl: user.photoURL,
+    );
   }
+}
+
+/// Owns what belongs to an account for as long as it is signed in. This used
+/// to happen in AuthGate.build, which wrote the profile again on every
+/// rebuild and never let go of the library on sign-out.
+class _SignedInSession extends StatefulWidget {
+  final String uid;
+  final String? displayName;
+  final String? email;
+  final String? photoUrl;
+
+  const _SignedInSession({
+    super.key,
+    required this.uid,
+    required this.displayName,
+    required this.email,
+    required this.photoUrl,
+  });
+
+  @override
+  State<_SignedInSession> createState() => _SignedInSessionState();
+}
+
+class _SignedInSessionState extends State<_SignedInSession> {
+  late final LibraryProvider _library;
+  late final TitlesProvider _titles;
+
+  @override
+  void initState() {
+    super.initState();
+    _library = context.read<LibraryProvider>();
+    _titles = context.read<TitlesProvider>();
+    _library.addListener(_updateTitles);
+    _library.watch(widget.uid);
+    unawaited(context
+        .read<LinkService>()
+        .ensureProfile(
+          uid: widget.uid,
+          displayName: widget.displayName,
+          email: widget.email,
+          photoUrl: widget.photoUrl,
+        )
+        .catchError((Object e) => debugPrint('ensureProfile failed: $e')));
+  }
+
+  void _updateTitles() => _titles.update(_library.items, loaded: _library.isLoaded);
+
+  @override
+  void dispose() {
+    _library.removeListener(_updateTitles);
+    _library.stop(widget.uid);
+    _titles.update(const [], loaded: false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const HomeShell();
 }

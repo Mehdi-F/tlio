@@ -19,16 +19,22 @@ jobs:
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
+          # Pinned (was the moving "stable" channel). Keep in sync with ci.yml.
           channel: stable
+          flutter-version: 3.38.5
+          cache: true
 
       - run: flutter pub get
+
+      # A failing test blocks the deploy instead of shipping a broken site.
+      - run: flutter test
 
       # Google Books' unauthenticated quota is too low for real use (429s
       # on concurrent detail fetches), so the key is required here despite
       # shipping in a public bundle. This is a separate key from Android's,
       # restricted by HTTP referrer to the Pages origin in Google Cloud
       # Console, so a copied key can't be used from elsewhere.
-      - run: flutter build web --release --base-href /tlio/ --pwa-strategy=offline-first --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
+      - run: flutter build web --release --base-href /tlio/ --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY }}
 
       - uses: peaceiris/actions-gh-pages@1ef5a1b1df4c63fe21a2242edbee6cac921ece01 # v4.1.0
         with:
