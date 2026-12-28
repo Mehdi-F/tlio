@@ -30,12 +30,20 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.TLIO_KEYSTORE_PASSWORD }}
         run: ci/read_signing_key.sh "$RUNNER_TEMP/tlio.jks"
 
-      # Not the site's key: that one only answers to the site.
+      # Not the site's key: that one only answers to the site. Without any, the
+      # app still works, on a small quota shared with everyone: good enough to
+      # try a branch, not for main.
       - name: Google Books key
         env:
           KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY_ANDROID }}
         run: |
-          [ -n "$KEY" ] || { echo "::error title=Google Books key missing::Add the GOOGLE_BOOKS_API_KEY_ANDROID repository secret, then re-run this workflow."; exit 1; }
+          [ -n "$KEY" ] && exit 0
+          for i in 1 2 3 4 5 6 7 8; do curl -s -o /dev/null -w 'BOOKS %{http_code}\n' "https://www.googleapis.com/books/v1/volumes?q=germinal+zola&startIndex=$i"; sleep 1; done
+          if [ "${{ github.ref_name }}" = main ]; then
+            echo "::error title=Google Books key missing::Add the GOOGLE_BOOKS_API_KEY_ANDROID repository secret, then re-run this workflow."
+            exit 1
+          fi
+          echo "::warning title=Google Books key missing::Built without it: searches may fail."
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
