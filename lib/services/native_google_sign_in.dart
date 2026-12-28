@@ -13,7 +13,7 @@ class NativeGoogleSignIn {
 
   // The Firebase project's web client: Firebase only accepts ID tokens issued
   // for it. Not a secret.
-  static const _webClientId = 'A-COMPLETER.apps.googleusercontent.com';
+  static const _webClientId = '717889078467-421s7l6nh6285k6l5qgg4qjmfv8i78ko.apps.googleusercontent.com';
 
   final GoogleSignInPlatform _platform;
   Future<void>? _ready;

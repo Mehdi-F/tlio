@@ -33,15 +33,6 @@ jobs:
       - name: Render
         run: flutter test --update-goldens test_screens/
 
-      - name: Web client of the Google sign-in
-        if: always()
-        run: |
-          key=$(grep -A2 'FirebaseOptions web = ' lib/firebase_options.dart | grep -oE "AIza[A-Za-z0-9_-]+")
-          curl -s -H 'Referer: https://tlio-app.firebaseapp.com/' -H 'Content-Type: application/json' \
-            -d '{"providerId":"google.com","continueUri":"https://tlio-app.firebaseapp.com/__/auth/handler"}' \
-            "https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=$key" \
-            | grep -oE '[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com|"message": "[^"]*"' | head -2 | sed 's/^/WEBCLIENT /'
-
       - name: Print screens
         if: always()
         run: |
