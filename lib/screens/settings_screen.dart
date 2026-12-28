@@ -45,13 +45,8 @@ class SettingsScreen extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
           child: Text(
-            title.toUpperCase(),
-            style: TextStyle(
-              color: context.colorTextSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
+            title,
+            style: displayStyle(21),
           ),
         ),
         ...children,
@@ -93,12 +88,13 @@ class SettingsScreen extends StatelessWidget {
       selected: selected,
       onSelected: (_) => context.read<SettingsProvider>().setThemeMode(mode),
       selectedColor: context.colorAccent,
+      showCheckmark: false,
       labelStyle: TextStyle(
+        fontFamily: 'Barlow',
+        fontWeight: FontWeight.w600,
+        fontSize: 15,
         color: selected ? context.colorOnAccent : context.colorTextPrimary,
-        fontWeight: FontWeight.w700,
       ),
-      backgroundColor: context.colorSurfaceVariant,
-      side: BorderSide.none,
     );
   }
 
@@ -125,10 +121,10 @@ class SettingsScreen extends StatelessWidget {
               decoration: InputDecoration(
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 filled: true,
-                fillColor: context.colorSurfaceVariant,
+                fillColor: context.colorSurface,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
-              style: TextStyle(color: context.colorTextPrimary),
+              style: DefaultTextStyle.of(context).style.copyWith(color: context.colorTextPrimary, fontSize: 16),
             ),
           ],
         ),
