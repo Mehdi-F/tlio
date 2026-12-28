@@ -146,7 +146,7 @@ class _VolumeWall extends StatelessWidget {
 
   const _VolumeWall({required this.info, required this.item, required this.total, required this.onTap});
 
-  static const _size = Size(29, 118), _gap = 2.0;
+  static const _height = 118.0, _narrowest = 27.0, _widest = 40.0, _gap = 2.0;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +154,9 @@ class _VolumeWall extends StatelessWidget {
     final count = volumesShown(read, total), next = nextVolume(read, total);
     // As wide as the screen, like every other shelf.
     final width = MediaQuery.sizeOf(context).width;
-    final perShelf = ((width - 2 * shelfMargin + _gap) / (_size.width + _gap)).floor().clamp(1, 60);
+    final room = width - 2 * shelfMargin + _gap;
+    final perShelf = (room / (_narrowest + _gap)).floor().clamp(1, 60);
+    final size = Size((room / perShelf.clamp(1, count) - _gap).clamp(_narrowest, _widest), _height);
     return OverflowBox(
       maxWidth: width,
       minWidth: width,
@@ -163,7 +165,7 @@ class _VolumeWall extends StatelessWidget {
         children: [
           for (var first = 1; first <= count; first += perShelf)
             Shelf(
-              height: _size.height,
+              height: _height,
               shaded: first > 1,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: shelfMargin),
@@ -178,7 +180,7 @@ class _VolumeWall extends StatelessWidget {
                         total: total,
                         read: read.contains(n),
                         next: n == next,
-                        size: _size,
+                        size: size,
                         semanticLabel: volumeLabel(context, n, read.contains(n)),
                         onTap: () => onTap(n),
                       ),

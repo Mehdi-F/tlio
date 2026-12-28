@@ -20,7 +20,7 @@ double contrast(Color a, Color b) {
   return (math.max(x, y) + .05) / (math.min(x, y) + .05);
 }
 
-const _paper = Color(0xFFFFFFFF), _black = Color(0xFF17120E);
+const _paper = Color(0xFFFFFFFF), _black = Color(0xFF000000);
 
 /// The first of [candidates] that can be read on [background], or else white
 /// or black.
@@ -28,7 +28,8 @@ Color readableOn(Color background, [Iterable<Color> candidates = const []]) {
   for (final c in candidates) {
     if (contrast(c, background) >= 4.5) return c;
   }
-  return contrast(_paper, background) >= contrast(_black, background) ? _paper : _black;
+  // One of the two always can.
+  return contrast(_paper, background) >= 4.5 ? _paper : _black;
 }
 
 /// The colours a book is dressed with: those of its cover, or a cloth picked

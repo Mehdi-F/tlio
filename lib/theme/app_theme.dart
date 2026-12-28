@@ -134,8 +134,8 @@ ThemeData buildAppTheme({bool isDark = true}) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: surface,
       selectedColor: accent,
-      labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: TextStyle(color: onAccent, fontWeight: FontWeight.w600),
+      labelStyle: buttonText.copyWith(color: textPrimary),
+      secondaryLabelStyle: buttonText.copyWith(color: onAccent),
       side: BorderSide(color: line),
     ),
   );

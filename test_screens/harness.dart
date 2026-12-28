@@ -320,7 +320,9 @@ class FakeCatalogue {
 
 /// Covers from this folder instead of the network.
 void useSampleCovers() {
-  coverProvider = (url) => MemoryImage(File('test_screens/covers/${Uri.parse(url).pathSegments.last}').readAsBytesSync());
+  final images = <String, ImageProvider>{};
+  coverProvider = (url) => images[url] ??=
+      MemoryImage(File('test_screens/covers/${Uri.parse(url).pathSegments.last}').readAsBytesSync());
 }
 
 Future<void> loadTestFonts() async {
@@ -370,6 +372,14 @@ LibraryItem series(int id, {int read = 0}) => LibraryItem(
       lastActivityAt: read == 0 ? null : DateTime.now().subtract(const Duration(days: 2)),
     );
 
+void _mockConnectivity() {
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity'), (_) async => ['wifi']);
+  messenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity_status'), (_) async => null);
+}
+
 /// The whole app past Firebase. [store] is what the device kept from an
 /// earlier launch.
 Widget sampleApp({
@@ -381,6 +391,7 @@ Widget sampleApp({
   int? goal,
   bool intro = false,
 }) {
+  _mockConnectivity();
   final client = (catalogue ?? FakeCatalogue()).client;
   return MultiProvider(
     providers: [

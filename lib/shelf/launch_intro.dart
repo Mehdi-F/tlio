@@ -185,7 +185,7 @@ class IntroPainter extends CustomPainter {
       final begin = .16 + i * .11, t = _part(seconds, begin, begin + .48);
       if (t == 0) continue;
       final drop = t < .68
-          ? -(1 - Curves.easeInQuad.transform(t / .68)) * (y + 20)
+          ? -(1 - Curves.easeInQuad.transform(_part(t, 0, .68))) * (y + 20)
           : -9 * math.sin((t - .68) / .32 * math.pi);
       final target = i < books.length ? books[i] : null;
       final from = place.translate(0, drop);
@@ -221,8 +221,8 @@ class IntroPainter extends CustomPainter {
     // Turning around its middle; a little too far, then back.
     final t = _part(seconds, 1.08, 1.60);
     final turn = t < .7
-        ? Curves.easeInOut.transform(t / .7) * 198
-        : 198 - 18 * Curves.easeOut.transform((t - .7) / .3);
+        ? Curves.easeInOut.transform(_part(t, 0, .7)) * 198
+        : 198 - 18 * Curves.easeOut.transform(_part(t, .7, 1));
     final open = turn > 90, squash = math.cos(turn * math.pi / 180).abs();
     canvas.translate(0, 20 + height / 2);
     canvas.scale(1, math.max(squash, .02));

@@ -128,7 +128,9 @@ class _BooksScreenState extends State<BooksScreen> {
                       selected: filter.index == i,
                       showCheckmark: false,
                       labelStyle: TextStyle(
+                        fontFamily: 'Barlow',
                         fontWeight: FontWeight.w600,
+                        fontSize: 15,
                         color: filter.index == i ? context.colorOnAccent : context.colorTextPrimary,
                       ),
                       onSelected: (_) => setState(() => _filter = _Filter.values[i]),
@@ -284,12 +286,14 @@ class _LastRead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = totalCount(book.item, book.info), read = readCount(book.item);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => openItem(context, book.item, book.info),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 14, 30),
-        child: MediaQuery.withClampedTextScaling(
+    // Says nothing its book doesn't already say.
+    return ExcludeSemantics(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openItem(context, book.item, book.info),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 14, 30),
+          child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.15,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -311,6 +315,7 @@ class _LastRead extends StatelessWidget {
                 style: TextStyle(fontSize: 14, color: context.colorTextSecondary, height: 1.25),
               ),
             ],
+          ),
           ),
         ),
       ),
