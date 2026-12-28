@@ -2,9 +2,11 @@ name: Android APK
 
 # Builds a signed release APK on every push to main and publishes it as a
 # GitHub release (build-N / tlio-N.apk), ready to install on the phone.
+# From any other branch the release stays a draft: only those who can write to
+# the repository see it.
 on:
   push:
-    branches: [main]
+    branches: [main, etagere]
   workflow_dispatch:
 
 permissions:
@@ -69,7 +71,8 @@ jobs:
         run: |
           n=${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk "tlio-$n.apk"
-          gh release create "build-$n" "tlio-$n.apk" \
+          draft=(); [ "${{ github.ref_name }}" = main ] || draft=(--draft)
+          gh release create "build-$n" "tlio-$n.apk" "${draft[@]}" \
             -R "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "Tlio build $n" \
