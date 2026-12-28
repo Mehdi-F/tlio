@@ -47,7 +47,7 @@ class _LibrarySortSheetState extends State<_LibrarySortSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.tr('common.sortBy'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            Text(context.tr('common.sortBy'), style: displayStyle(23)),
             const SizedBox(height: 12),
             for (final option in LibrarySort.values)
               RadioListTile<LibrarySort>(
@@ -63,7 +63,7 @@ class _LibrarySortSheetState extends State<_LibrarySortSheet> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => Navigator.of(context).pop(_sort),
-                child: Text(context.tr('common.apply').toUpperCase()),
+                child: Text(context.tr('common.apply')),
               ),
             ),
           ],
