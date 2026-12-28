@@ -124,7 +124,7 @@ class _SeriesShelf extends StatefulWidget {
 }
 
 class _SeriesShelfState extends State<_SeriesShelf> with SingleTickerProviderStateMixin {
-  static const _height = 158.0, _gap = 2.0, _narrowest = 29.0, _widest = 40.0;
+  static const _height = 158.0, _gap = 2.0, _narrowest = 27.0, _widest = 40.0;
 
   ScrollController? _scroll;
   late final CompletionCelebrator _celebrator = CompletionCelebrator(vsync: this);

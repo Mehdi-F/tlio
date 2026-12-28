@@ -4,8 +4,6 @@ name: Screens
 # log, to review the design without a device. By hand.
 on:
   workflow_dispatch:
-  push:
-    branches: [tomes]
 
 permissions:
   contents: read
