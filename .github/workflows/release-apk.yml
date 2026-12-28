@@ -1,0 +1,77 @@
+name: Android APK
+
+# Builds a signed release APK on every push to main and publishes it as a
+# GitHub release (build-N / tlio-N.apk), ready to install on the phone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TLIO_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TLIO_KEYSTORE_PASSWORD }}
+        run: ci/read_signing_key.sh "$RUNNER_TEMP/tlio.jks"
+
+      # Not the site's key: that one only answers to the site.
+      - name: Google Books key
+        env:
+          KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY_ANDROID }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error title=Google Books key missing::Add the GOOGLE_BOOKS_API_KEY_ANDROID repository secret, then re-run this workflow."; exit 1; }
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.38.5
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter test
+
+      # The signing key and password come from the "Signing key" step.
+      - name: Build APK
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=GOOGLE_BOOKS_API_KEY=${{ secrets.GOOGLE_BOOKS_API_KEY_ANDROID }}
+
+      # Fails the build if the APK isn't signed with the Tlio key (a
+      # debug-signed APK couldn't be installed over the previous one).
+      - name: Check signature
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee cert.txt
+          grep -qi "SHA-256 digest: c7592441b65e0ebc64705100a562bc59f94f68dedce0a33713d577247df8c05a" cert.txt \
+            || { echo "::error::APK not signed with the Tlio key"; exit 1; }
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk "tlio-$n.apk"
+          gh release create "build-$n" "tlio-$n.apk" \
+            -R "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Tlio build $n" \
+            --notes "APK Android construit depuis ${{ github.sha }}."
+          echo "::notice title=APK::https://github.com/${{ github.repository }}/releases/download/build-$n/tlio-$n.apk"

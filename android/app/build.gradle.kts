@@ -33,11 +33,29 @@ android {
         versionName = flutter.versionName
     }
 
+    // GitHub Actions signs release APKs with the Tlio key (secrets
+    // TLIO_KEYSTORE_B64 / TLIO_KEYSTORE_PASSWORD, see
+    // .github/workflows/release-apk.yml), so every build installs over the
+    // previous one. Local builds without that key keep the debug key.
+    val releaseKeystore = System.getenv("TLIO_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("tlio") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("TLIO_KEYSTORE_PASSWORD")
+                keyAlias = "tlio"
+                keyPassword = System.getenv("TLIO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("tlio")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

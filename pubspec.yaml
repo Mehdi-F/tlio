@@ -46,6 +46,9 @@ dependencies:
   crypto: ^3.0.3
   connectivity_plus: ^6.1.0
   mobile_scanner: ^7.4.2
+  # Android's Google account window (lib/services/native_google_sign_in.dart).
+  google_sign_in_android: ^7.0.0
+  google_sign_in_platform_interface: ^3.0.0
 
 dev_dependencies:
   flutter_test:
