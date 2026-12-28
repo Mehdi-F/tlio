@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
@@ -19,11 +20,15 @@ import 'providers/settings_provider.dart';
 import 'providers/titles_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
+import 'shelf/cover.dart';
+import 'shelf/launch_intro.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+  // The spines have their colours from the first frame.
+  await CoverColors.restore();
   runApp(const TlioApp());
 }
 
@@ -65,12 +70,28 @@ class TlioApp extends StatelessWidget {
             theme: buildAppTheme(isDark: false),
             darkTheme: buildAppTheme(isDark: true),
             themeMode: themeMode,
-            home: const AuthGate(),
+            // Pages without a title bar don't set the colour of the clock and
+            // the battery themselves.
+            builder: (context, child) => AnnotatedRegion(
+              value: (Theme.of(context).brightness == Brightness.dark
+                      ? SystemUiOverlayStyle.light
+                      : SystemUiOverlayStyle.dark)
+                  .copyWith(statusBarColor: Colors.transparent),
+              child: child!,
+            ),
+            home: const LaunchIntro(isReady: _isReady, child: AuthGate()),
           );
         },
       ),
     );
   }
+}
+
+/// Whether the opening can give way to what is underneath.
+bool _isReady(BuildContext context) {
+  final auth = context.read<AuthProvider>();
+  if (auth.isRestoring) return false;
+  return auth.user == null || (context.read<LibraryProvider>().isLoaded && context.read<TitlesProvider>().isReady);
 }
 
 class AuthGate extends StatelessWidget {

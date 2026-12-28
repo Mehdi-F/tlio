@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Persistent bottom "+ Ajouter..." bar shown on detail screens while the
-/// title isn't yet in the library, matching Showtime's AddBar.
+/// "Add to my library", at the bottom of the page of a title that isn't in
+/// it yet.
 class AddBar extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
@@ -10,25 +10,21 @@ class AddBar extends StatelessWidget {
   const AddBar({super.key, required this.label, required this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Material(
-        color: AppColors.accent,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.add, color: Colors.black),
-                const SizedBox(width: 8),
-                Text(label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
-              ],
-            ),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [context.colorBackground.withValues(alpha: 0), context.colorBackground],
+            stops: const [0, .45],
           ),
         ),
-      ),
-    );
-  }
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+            child: FilledButton.icon(onPressed: onTap, icon: const Icon(Icons.add), label: Text(label)),
+          ),
+        ),
+      );
 }

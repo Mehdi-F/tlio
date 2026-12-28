@@ -97,10 +97,10 @@ class TitlesProvider extends ChangeNotifier {
   Future<TitleInfo> _lookUp(LibraryItem item) async {
     if (item.type == 'manga') {
       final d = await _manga.getDetails(int.parse(item.sourceId));
-      return TitleInfo(title: d.title, coverUrl: d.coverUrl, total: d.volumes);
+      return d.info;
     }
     final d = await _books.getDetails(item.sourceId);
-    return TitleInfo(title: d.title, coverUrl: d.thumbnailUrl, total: d.pageCount, isComic: d.isComic);
+    return d.info;
   }
 
   /// A background refresh changed something: read it again, from memory.

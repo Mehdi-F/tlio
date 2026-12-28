@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+import '../logic/progress.dart';
 import '../utils/html_utils.dart';
 
 String? _isbnFrom(Map<String, dynamic> info) {
@@ -49,6 +50,8 @@ class BookSearchResult {
     this.isbns = const [],
   });
 
+  TitleInfo get info => TitleInfo(title: title, coverUrl: thumbnailUrl, total: null, author: authors.firstOrNull);
+
   factory BookSearchResult.fromJson(Map<String, dynamic> json) {
     final info = json['volumeInfo'] as Map<String, dynamic>? ?? {};
     final images = info['imageLinks'] as Map<String, dynamic>?;
@@ -86,6 +89,14 @@ class BookDetails {
   /// Whether Google files it under comics. Nothing in the app ever asked, so
   /// every BD was stored as a book and the BD tab stayed empty.
   bool get isComic => categories.any(_comicWords.hasMatch);
+
+  TitleInfo get info => TitleInfo(
+        title: title,
+        coverUrl: thumbnailUrl,
+        total: pageCount,
+        isComic: isComic,
+        author: authors.firstOrNull,
+      );
 
   factory BookDetails.fromJson(Map<String, dynamic> json) {
     final info = json['volumeInfo'] as Map<String, dynamic>? ?? {};

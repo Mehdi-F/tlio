@@ -1,31 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
+import '../logic/volumes.dart';
 import '../models/library_item.dart';
 import '../models/manga_models.dart';
 import '../providers/library_provider.dart';
 import '../services/manga_service.dart';
+import '../shelf/pulled_book.dart';
+import '../shelf/shelf.dart';
+import '../shelf/spine_book.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
 import '../widgets/completion_celebration.dart';
-import '../widgets/detail_banner.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/library_edits.dart';
-import '../widgets/skeletons.dart';
+import '../widgets/title_actions.dart';
 
 class MangaDetailScreen extends StatefulWidget {
   final LibraryItem? libraryItem;
-  final int? previewId;
+  final int anilistId;
 
-  const MangaDetailScreen({super.key, required LibraryItem libraryItem})
-      : libraryItem = libraryItem,
-        previewId = null;
+  /// What the screen before already knew, to show the book at once.
+  final TitleInfo? info;
 
-  const MangaDetailScreen.preview({super.key, required int id})
+  MangaDetailScreen({super.key, required LibraryItem this.libraryItem, this.info})
+      : anilistId = int.parse(libraryItem.sourceId);
+
+  const MangaDetailScreen.preview({super.key, required int id, this.info})
       : libraryItem = null,
-        previewId = id;
-
-  int get anilistId => libraryItem != null ? int.parse(libraryItem!.sourceId) : previewId!;
+        anilistId = id;
 
   @override
   State<MangaDetailScreen> createState() => _MangaDetailScreenState();
@@ -73,162 +77,116 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
         volumesTotal: _details?.volumes,
       );
 
-  void _toggleVolume(int volume, bool read) {
-    final current = ensureAdded();
-    final before = current.volumeReadAt;
-    if (before.containsKey('$volume') == read) return;
-    final now = DateTime.now();
-    final after = {
-      for (final e in before.entries)
-        if (e.key != '$volume') e.key: e.value,
-      if (read) '$volume': now,
-    };
-    setState(() => item = current.copyWith(volumeReadAt: after, volumesRead: after.length, lastActivityAt: now));
-    save(library.markVolumeRead(
+  /// Here each volume counts for itself, unlike on the shelf: this is where
+  /// one puts a mistake right.
+  void _toggle(int volume) {
+    final current = ensureAdded(), before = current.volumeReadAt.length;
+    final after = applyVolumes(current, {volume: current.volumeReadAt.containsKey('$volume') ? null : DateTime.now()});
+    setState(() => item = after.item);
+    save(library.markVolumes(
       uid: uid,
       docId: current.docId,
-      volume: volume,
-      readAt: read ? now : null,
-      volumesRead: after.length,
+      volumes: after.changes,
+      volumesRead: after.item.volumesRead!,
     ));
     // AniList only fills in `volumes` once a series has finished publishing,
     // so a known total read in full means the series is done for good — the
     // same bar Showtime uses (ended *and* fully watched), not just "caught up".
     final total = _details?.volumes;
-    if (total != null && before.length < total && after.length >= total) {
+    if (total != null && before < total && after.item.volumeReadAt.length >= total) {
       _celebrator.play(context, label: context.tr('celebrate.seriesCompleted'), coverUrl: _details?.coverUrl);
     }
   }
 
-  AppBar _minimalAppBar() => AppBar(
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-  );
+  @override
+  Widget build(BuildContext context) {
+    final details = _details, item = this.item;
+    final info = details?.info ?? widget.info, total = info?.total;
+    final read = item?.volumeReadAt.length ?? 0;
+
+    return TitlePage(
+      info: info,
+      pages: null,
+      actions: titleActions(context, item: item, onFavorite: toggleFavorite, onRemove: remove),
+      bottom: item == null && details != null
+          ? AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded)
+          : null,
+      children: [
+        if (details == null)
+          _loadError ? LoadFailed(onRetry: _load) : const SizedBox(height: 120)
+        else ...[
+          const SizedBox(height: 12),
+          Text(
+            volumesText(context, read, total),
+            textAlign: TextAlign.center,
+            style: displayStyle(24, color: context.colorAccent),
+          ),
+          const SizedBox(height: 4),
+          _VolumeWall(info: details.info, item: item, total: total, onTap: _toggle),
+          if (details.description.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            DefaultTextStyle.merge(
+              style: TextStyle(color: context.colorTextSecondary),
+              child: ExpandableText(text: details.description),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// Every volume, on as many shelves as it takes.
+class _VolumeWall extends StatelessWidget {
+  final TitleInfo info;
+  final LibraryItem? item;
+  final int? total;
+  final ValueChanged<int> onTap;
+
+  const _VolumeWall({required this.info, required this.item, required this.total, required this.onTap});
+
+  static const _size = Size(29, 118), _gap = 2.0;
 
   @override
   Widget build(BuildContext context) {
-    final details = _details;
-    if (details == null) {
-      if (_loadError) {
-        return Scaffold(
-          appBar: _minimalAppBar(),
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(context.tr('detail.loadError'), style: TextStyle(color: context.colorTextSecondary)),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: _load, child: Text(context.tr('common.retry'))),
-              ],
-            ),
-          ),
-        );
-      }
-      return Scaffold(appBar: _minimalAppBar(), body: const DetailScreenSkeleton());
-    }
-
-    final item = this.item;
-    final total = details.volumes;
-
-    return Scaffold(
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DetailBanner(
-              coverUrl: details.coverUrl,
-              title: details.title,
-              inLibrary: item != null,
-              favorite: item?.favorite ?? false,
-              onToggleFavorite: toggleFavorite,
-              onRemove: remove,
-              placeholderIcon: Icons.auto_stories,
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExpandableText(text: details.description),
-                  const SizedBox(height: 24),
-                  if (total != null) ...[
-                    Text('${item?.volumesRead ?? 0}/$total ${context.tr('manga.volumesProgress')}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: List.generate(total, (i) {
-                        final volume = i + 1;
-                        final read = item?.volumeReadAt.containsKey('$volume') ?? false;
-                        return FilterChip(
-                          label: Text('$volume'),
-                          selected: read,
-                          onSelected: (v) => _toggleVolume(volume, v),
-                        );
-                      }),
-                    ),
-                  ] else
-                    // AniList has no volume count for this title, so there's
-                    // no fixed range to render chips for — an open-ended
-                    // stepper lets progress still be tracked (and still
-                    // feeds the same per-volume history as the chips).
-                    Builder(builder: (context) {
-                      // Derived from the actual volumeReadAt keys, not the
-                      // cached item.volumesRead field — that field can drift
-                      // from the map (e.g. a stale write), and picking the
-                      // next volume off a drifted count re-writes a key that
-                      // already exists, which is a silent no-op: the map's
-                      // length doesn't change, so the button looks broken.
-                      final volumeKeys = item?.volumeReadAt.keys
-                              .map((k) => int.tryParse(k) ?? 0)
-                              .toList() ??
-                          [];
-                      final volumesRead = volumeKeys.length;
-                      final maxVolume = volumeKeys.isEmpty
-                          ? 0
-                          : volumeKeys.reduce((a, b) => a > b ? a : b);
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$volumesRead ${context.tr('manga.volumesProgress')}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              OutlinedButton(
-                                onPressed: volumesRead > 0
-                                    ? () => _toggleVolume(maxVolume, false)
-                                    : null,
-                                child: const Text('-1'),
-                              ),
-                              const SizedBox(width: 10),
-                              OutlinedButton(
-                                onPressed: () => _toggleVolume(maxVolume + 1, true),
-                                child: const Text('+1'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      );
-                    }),
-                ],
+    final read = {...?item?.volumeReadAt.keys.map(int.tryParse).nonNulls};
+    final count = volumesShown(read, total), next = nextVolume(read, total);
+    // As wide as the screen, like every other shelf.
+    final width = MediaQuery.sizeOf(context).width;
+    final perShelf = ((width - 2 * shelfMargin + _gap) / (_size.width + _gap)).floor().clamp(1, 60);
+    return OverflowBox(
+      maxWidth: width,
+      minWidth: width,
+      fit: OverflowBoxFit.deferToChild,
+      child: Column(
+        children: [
+          for (var first = 1; first <= count; first += perShelf)
+            Shelf(
+              height: _size.height,
+              shaded: first > 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: shelfMargin),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var n = first; n < first + perShelf && n <= count; n++) ...[
+                      if (n > first) const SizedBox(width: _gap),
+                      VolumeSpine(
+                        info: info,
+                        number: n,
+                        total: total,
+                        read: read.contains(n),
+                        next: n == next,
+                        size: _size,
+                        semanticLabel: volumeLabel(context, n, read.contains(n)),
+                        onTap: () => onTap(n),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: AnimatedSlide(
-        offset: item == null ? Offset.zero : const Offset(0, 1),
-        duration: const Duration(milliseconds: 300),
-        child: AnimatedOpacity(
-          opacity: item == null ? 1 : 0,
-          duration: const Duration(milliseconds: 300),
-          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded),
-        ),
+        ],
       ),
     );
   }

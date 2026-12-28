@@ -1,38 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
 import '../models/book_models.dart';
 import '../models/library_item.dart';
 import '../providers/library_provider.dart';
 import '../services/book_service.dart';
+import '../shelf/pulled_book.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
 import '../widgets/completion_celebration.dart';
-import '../widgets/detail_banner.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/library_edits.dart';
-import '../widgets/skeletons.dart';
+import '../widgets/title_actions.dart';
 
 class BookDetailScreen extends StatefulWidget {
   final LibraryItem? libraryItem;
-  final String? previewId;
-  final String previewType;
+  final String sourceId;
+  final String type;
 
-  const BookDetailScreen({super.key, required LibraryItem libraryItem})
-    : libraryItem = libraryItem,
-      previewId = null,
-      previewType = 'book';
+  /// What the screen before already knew, to show the book at once.
+  final TitleInfo? info;
 
-  const BookDetailScreen.preview({
-    super.key,
-    required String id,
-    String type = 'book',
-  }) : libraryItem = null,
-       previewId = id,
-       previewType = type;
+  BookDetailScreen({super.key, required LibraryItem this.libraryItem, this.info})
+      : sourceId = libraryItem.sourceId,
+        type = libraryItem.type;
 
-  String get sourceId => libraryItem?.sourceId ?? previewId!;
-  String get type => libraryItem?.type ?? previewType;
+  const BookDetailScreen.preview({super.key, required String id, this.info})
+      : libraryItem = null,
+        sourceId = id,
+        type = 'book';
 
   @override
   State<BookDetailScreen> createState() => _BookDetailScreenState();
@@ -150,134 +147,124 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
     if ((current.pagesRead ?? 0) > total) _setPages(total);
   }
 
-  AppBar _minimalAppBar() => AppBar(
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-  );
+  void _step(int pages) => _setPages((item?.pagesRead ?? 0) + pages);
 
   @override
   Widget build(BuildContext context) {
-    final details = _details;
-    if (details == null) {
-      if (_loadError) {
-        return Scaffold(
-          appBar: _minimalAppBar(),
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  context.tr('detail.loadError'),
-                  style: TextStyle(color: context.colorTextSecondary),
+    final details = _details, item = this.item;
+    final total = _total ?? widget.info?.total, read = item?.pagesRead ?? 0;
+    final secondary = TextStyle(color: context.colorTextSecondary);
+
+    return TitlePage(
+      info: details?.info ?? widget.info,
+      pages: total,
+      actions: titleActions(context, item: item, onFavorite: toggleFavorite, onRemove: remove),
+      bottom: item == null && details != null
+          ? AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded)
+          : null,
+      children: [
+        if (details == null)
+          _loadError ? LoadFailed(onRetry: _load) : const SizedBox(height: 120)
+        else ...[
+          const SizedBox(height: 10),
+          if (total != null)
+            Text(
+              '${(read / total * 100).floor()} %',
+              textAlign: TextAlign.center,
+              style: displayStyle(42, color: context.colorAccent),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(width: 48),
+              Flexible(
+                child: Text(
+                  // Without a total this whole part used to be missing: such
+                  // a book could never be followed.
+                  total == null
+                      ? context.tr('books.totalUnknown')
+                      : context
+                          .tr('books.pagesOf')
+                          .replaceAll('{read}', context.number(read))
+                          .replaceAll('{total}', context.number(total)),
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: _load, child: Text(context.tr('common.retry'))),
-              ],
-            ),
+              ),
+              IconButton(
+                icon: Icon(Icons.edit_outlined, size: 19, color: context.colorTextSecondary),
+                tooltip: context.tr(total == null ? 'books.setTotal' : 'books.editTotal'),
+                onPressed: _editTotal,
+              ),
+            ],
           ),
-        );
-      }
-      return Scaffold(appBar: _minimalAppBar(), body: const DetailScreenSkeleton());
-    }
-
-    final item = this.item;
-    final total = _total;
-    final read = item?.pagesRead ?? 0;
-
-    return Scaffold(
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DetailBanner(
-              coverUrl: details.thumbnailUrl,
-              title: details.title,
-              inLibrary: item != null,
-              favorite: item?.favorite ?? false,
-              onToggleFavorite: toggleFavorite,
-              onRemove: remove,
+          if (total != null)
+            Center(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 290),
+                margin: const EdgeInsets.only(top: 2, bottom: 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: (read / total).clamp(0, 1)),
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, _) =>
+                        LinearProgressIndicator(value: value, minHeight: 8, backgroundColor: context.colorSurfaceVariant),
+                  ),
+                ),
+              ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 10),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Row(
                 children: [
-                  if (details.authors.isNotEmpty) ...[
-                    Text(
-                      '${context.tr('detail.by')} ${details.authors.join(', ')}',
-                      style: TextStyle(color: context.colorTextSecondary),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  ExpandableText(text: details.description),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          // Without a total this whole part used to be
-                          // missing: such a book could never be followed.
-                          total == null
-                              ? context.tr('books.totalUnknown')
-                              : '$read/$total ${context.tr('books.pagesProgress')}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                  _PageStepButton(label: '−10', onTap: () => _step(-10)),
+                  const SizedBox(width: 6),
+                  _PageStepButton(label: '−1', onTap: () => _step(-1)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _pageController,
+                      focusNode: _pageFocus,
+                      textAlign: TextAlign.center,
+                      keyboardType: TextInputType.number,
+                      style: displayStyle(21, height: 1.2),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: context.colorSurface,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: context.colorSurfaceVariant),
+                          borderRadius: BorderRadius.circular(8),
                         ),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        tooltip: context.tr(total == null ? 'books.setTotal' : 'books.editTotal'),
-                        onPressed: _editTotal,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _PageStepButton(label: '-10', onTap: () => _setPages(read - 10)),
-                      const SizedBox(width: 6),
-                      _PageStepButton(label: '-1', onTap: () => _setPages(read - 1)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _pageController,
-                          focusNode: _pageFocus,
-                          textAlign: TextAlign.center,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
-                          onTapOutside: (_) => _pageFocus.unfocus(),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      _PageStepButton(label: '+1', onTap: () => _setPages(read + 1)),
-                      const SizedBox(width: 6),
-                      _PageStepButton(label: '+10', onTap: () => _setPages(read + 10)),
-                    ],
-                  ),
-                  if (total != null && read < total) ...[
-                    const SizedBox(height: 8),
-                    Center(
-                      child: TextButton(
-                        onPressed: () => _setPages(total),
-                        child: Text(context.tr('books.markFinished')),
-                      ),
+                      onTapOutside: (_) => _pageFocus.unfocus(),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  _PageStepButton(label: '+1', onTap: () => _step(1)),
+                  const SizedBox(width: 6),
+                  _PageStepButton(label: '+10', onTap: () => _step(10)),
                 ],
               ),
             ),
+          ),
+          if (total != null && read < total) ...[
+            const SizedBox(height: 4),
+            Center(
+              child: TextButton(onPressed: () => _setPages(total), child: Text(context.tr('books.markFinished'))),
+            ),
           ],
-        ),
-      ),
-      bottomNavigationBar: AnimatedSlide(
-        offset: item == null ? Offset.zero : const Offset(0, 1),
-        duration: const Duration(milliseconds: 300),
-        child: AnimatedOpacity(
-          opacity: item == null ? 1 : 0,
-          duration: const Duration(milliseconds: 300),
-          child: AddBar(label: context.tr('detail.addToLibrary'), onTap: ensureAdded),
-        ),
-      ),
+          if (details.description.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            DefaultTextStyle.merge(style: secondary, child: ExpandableText(text: details.description)),
+          ],
+        ],
+      ],
     );
   }
 }
@@ -289,11 +276,9 @@ class _PageStepButton extends StatelessWidget {
   const _PageStepButton({required this.label, required this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-      child: Text(label),
-    );
-  }
+  Widget build(BuildContext context) => OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 48)),
+        child: Text(label),
+      );
 }

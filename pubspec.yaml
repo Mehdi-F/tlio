@@ -42,6 +42,7 @@ dependencies:
   intl: ^0.19.0
   shared_preferences: ^2.3.2
   path_provider: ^2.1.4
+  collection: ^1.19.0
   crypto: ^3.0.3
   connectivity_plus: ^6.1.0
   mobile_scanner: ^7.4.2
@@ -50,14 +51,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  flutter_launcher_icons: ^0.14.3
-
-flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: "assets/icon/icon.png"
-  adaptive_icon_background: "#1C1712"
-  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -70,23 +63,33 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  assets:
-    - assets/icon/icon_foreground.png
 
-  # SIL Open Font License, see assets/fonts/OFL-Inter.txt.
+  # SIL Open Font License, see assets/fonts/OFL-*.txt.
   fonts:
-    - family: Inter
+    - family: Barlow
       fonts:
-        - asset: assets/fonts/Inter-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
+        - asset: assets/fonts/Barlow-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Inter-SemiBold.ttf
+        - asset: assets/fonts/Barlow-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
+        - asset: assets/fonts/Barlow-Bold.ttf
           weight: 700
-        - asset: assets/fonts/Inter-ExtraBold.ttf
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
           weight: 800
+    # The other typefaces of the spines.
+    - family: DMSerifDisplay
+      fonts:
+        - asset: assets/fonts/DMSerifDisplay-Regular.ttf
+    - family: Bitter
+      fonts:
+        - asset: assets/fonts/Bitter-Bold.ttf
+          weight: 700
+    - family: JosefinSans
+      fonts:
+        - asset: assets/fonts/JosefinSans-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

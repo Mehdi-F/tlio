@@ -1,23 +1,25 @@
 import 'dart:async';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
 import '../logic/isbn_match.dart';
+import '../logic/progress.dart';
 import '../models/book_models.dart';
 import '../models/manga_models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/settings_provider.dart';
 import '../services/book_service.dart';
 import '../services/library_service.dart';
 import '../services/manga_service.dart';
+import '../shelf/pulled_book.dart';
+import '../shelf/shelf.dart';
+import '../shelf/spine_book.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/media_tile.dart';
-import 'book_detail_screen.dart';
 import 'isbn_scanner_screen.dart';
-import 'manga_detail_screen.dart';
 
 enum _ExplorerMode { books, manga }
 
@@ -29,6 +31,11 @@ const _bookCategories = [
   ('explorer.categoryYoung', 'Juvenile Fiction'),
 ];
 
+const _mangaCategories = [
+  ('explorer.mangaTrending', 'TRENDING_DESC'),
+  ('explorer.mangaPopular', 'POPULARITY_DESC'),
+];
+
 class ExplorerScreen extends StatefulWidget {
   const ExplorerScreen({super.key});
 
@@ -36,9 +43,7 @@ class ExplorerScreen extends StatefulWidget {
   State<ExplorerScreen> createState() => _ExplorerScreenState();
 }
 
-class _ExplorerScreenState extends State<ExplorerScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _ExplorerScreenState extends State<ExplorerScreen> {
   _ExplorerMode _mode = _ExplorerMode.books;
   final _controller = TextEditingController();
   List<BookSearchResult> _bookResults = [];
@@ -50,19 +55,9 @@ class _ExplorerScreenState extends State<ExplorerScreen>
   int _searchToken = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: _ExplorerMode.values.length,
-      vsync: this,
-    );
-  }
-
-  @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -157,7 +152,7 @@ class _ExplorerScreenState extends State<ExplorerScreen>
         messenger.showSnackBar(SnackBar(content: Text(notFound.replaceAll('{isbn}', isbn))));
         return;
       }
-      navigator.push(appRoute(builder: (_) => BookDetailScreen.preview(id: results.first.id)));
+      openPreview(context, type: 'book', sourceId: results.first.id, info: results.first.info, fly: false);
     } catch (_) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(failed)));
     }
@@ -165,221 +160,145 @@ class _ExplorerScreenState extends State<ExplorerScreen>
 
   @override
   Widget build(BuildContext context) {
+    context.watch<SettingsProvider>(); // the language
     // Nothing else in this screen subscribes to LibraryProvider — without
     // this, _alreadyInLibrary's context.read never triggers a rebuild after
     // adding, so the + icon never flips to a checkmark even though the
     // Firestore write succeeded. Looks completely dead no matter how many
     // times it's tapped.
     context.watch<LibraryProvider>();
+    final books = _mode == _ExplorerMode.books;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: context.colorSurfaceVariant),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _controller,
-          textInputAction: TextInputAction.search,
-          onChanged: _onQueryChanged,
-          onSubmitted: (v) {
-            _debounce?.cancel();
-            _search(v);
-          },
-          decoration: InputDecoration(
-            hintText: _mode == _ExplorerMode.books
-                ? context.tr('explorer.searchBooks')
-                : context.tr('explorer.searchManga'),
-            border: InputBorder.none,
+      body: Column(
+        children: [
+          ShelfHeader(
+            title: context.tr('nav.explore'),
+            actions: [
+              ShelfSegments(
+                labels: [context.tr('explorer.toggleBooks'), context.tr('explorer.toggleManga')],
+                selected: _mode.index,
+                onSelected: _changeMode,
+              ),
+            ],
           ),
-        ),
-        // ISBNs resolve through Google Books, so scanning lives on the books
-        // tab only — a manga volume's ISBN would come back as a plain book,
-        // detached from its AniList series.
-        actions: [
-          if (_mode == _ExplorerMode.books)
-            IconButton(
-              tooltip: context.tr('scan.tooltip'),
-              icon: const Icon(Icons.qr_code_scanner),
-              onPressed: _scanIsbn,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(shelfMargin, 8, shelfMargin, 4),
+            child: TextField(
+              controller: _controller,
+              textInputAction: TextInputAction.search,
+              onChanged: _onQueryChanged,
+              onSubmitted: (v) {
+                _debounce?.cancel();
+                _search(v);
+              },
+              decoration: InputDecoration(
+                hintText: context.tr(books ? 'explorer.searchBooks' : 'explorer.searchManga'),
+                filled: true,
+                fillColor: context.colorSurface,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                enabledBorder: border,
+                border: border,
+                // ISBNs resolve through Google Books, so scanning lives on
+                // the books side only — a manga volume's ISBN would come
+                // back as a plain book, detached from its AniList series.
+                suffixIcon: _controller.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: context.tr('common.reset'),
+                        onPressed: () {
+                          _controller.clear();
+                          _onQueryChanged('');
+                        },
+                      )
+                    : books
+                        ? IconButton(
+                            tooltip: context.tr('scan.tooltip'),
+                            icon: const Icon(Icons.qr_code_scanner),
+                            onPressed: _scanIsbn,
+                          )
+                        : null,
+              ),
             ),
+          ),
+          Expanded(child: _showDiscover ? _buildDiscover(context) : _buildResults(context)),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          onTap: (i) => setState(() => _mode = _ExplorerMode.values[i]),
-          tabs: [
-            Tab(text: context.tr('explorer.toggleBooks')),
-            Tab(text: context.tr('explorer.toggleManga')),
-          ],
-        ),
       ),
-      body: _showDiscover ? _buildDiscover(context) : _buildResults(context),
     );
   }
 
-  Widget _buildDiscover(BuildContext context) {
-    if (_mode == _ExplorerMode.books) {
-      return ListView(
-        padding: const EdgeInsets.only(top: 8, bottom: 24),
-        children: [
-          for (final (labelKey, subject) in _bookCategories)
-            _BookCategoryRow(
-              title: context.tr(labelKey),
-              subject: subject,
-              alreadyInLibrary: _alreadyInLibrary,
-              onAdd: _addBook,
-            ),
-        ],
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 24),
-      children: [
-        _MangaCategoryRow(
-          title: context.tr('explorer.mangaTrending'),
-          sort: 'TRENDING_DESC',
-          alreadyInLibrary: _alreadyInLibrary,
-          onAdd: _addManga,
-        ),
-        _MangaCategoryRow(
-          title: context.tr('explorer.mangaPopular'),
-          sort: 'POPULARITY_DESC',
-          alreadyInLibrary: _alreadyInLibrary,
-          onAdd: _addManga,
-        ),
-      ],
-    );
+  void _changeMode(int index) {
+    setState(() => _mode = _ExplorerMode.values[index]);
+    // The words typed are for this side too.
+    if (_controller.text.trim().isNotEmpty) _search();
   }
+
+  Widget _buildDiscover(BuildContext context) => ListView(
+        // One list per side: each keeps its place.
+        key: PageStorageKey(_mode),
+        padding: const EdgeInsets.only(bottom: 28),
+        children: _mode == _ExplorerMode.books
+            ? [
+                for (final (i, (labelKey, subject)) in _bookCategories.indexed)
+                  _CategoryShelf<BookSearchResult>(
+                    key: ValueKey(subject),
+                    title: context.tr(labelKey),
+                    first: i == 0,
+                    type: 'book',
+                    load: () => context.read<BookService>().discover(subject),
+                    idOf: (r) => r.id,
+                    infoOf: (r) => r.info,
+                    alreadyInLibrary: _alreadyInLibrary,
+                    onAdd: _addBook,
+                  ),
+              ]
+            : [
+                for (final (i, (labelKey, sort)) in _mangaCategories.indexed)
+                  _CategoryShelf<MangaSearchResult>(
+                    key: ValueKey(sort),
+                    title: context.tr(labelKey),
+                    first: i == 0,
+                    type: 'manga',
+                    load: () => context.read<MangaService>().discover(sort: sort),
+                    idOf: (r) => '${r.id}',
+                    infoOf: (r) => r.info,
+                    alreadyInLibrary: _alreadyInLibrary,
+                    onAdd: _addManga,
+                  ),
+              ],
+      );
 
   Widget _buildResults(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error) {
       return EmptyState(icon: Icons.wifi_off, message: context.tr('explorer.searchFailed'));
     }
-    if (_mode == _ExplorerMode.books) {
-      if (_bookResults.isEmpty) {
-        return EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
-      }
-      return ListView.builder(
-        itemCount: _bookResults.length,
-        itemBuilder: (context, i) {
-          final r = _bookResults[i];
-          final inLibrary = _alreadyInLibrary('book', r.id);
-          return MediaTile(
-            coverUrl: r.thumbnailUrl,
-            title: r.title,
-            subtitle: r.authors.join(', '),
-            trailing: inLibrary
-                ? const Icon(Icons.check_circle, color: AppColors.accent)
-                : IconButton(
-                    icon: const Icon(Icons.add_circle_outline),
-                    onPressed: () => _addBook(r),
-                  ),
-            onTap: () => Navigator.of(context).push(
-              appRoute(builder: (_) => BookDetailScreen.preview(id: r.id)),
-            ),
-          );
-        },
-      );
-    }
-    if (_mangaResults.isEmpty) {
+    // A list rather than a shelf: several editions of a book look alike, and
+    // their authors tell them apart.
+    final results = _mode == _ExplorerMode.books
+        ? [for (final r in _bookResults) (type: 'book', id: r.id, info: r.info, add: () => _addBook(r))]
+        : [for (final r in _mangaResults) (type: 'manga', id: '${r.id}', info: r.info, add: () => _addManga(r))];
+    if (results.isEmpty) {
       return EmptyState(icon: Icons.search_off, message: context.tr('explorer.noResults'));
     }
     return ListView.builder(
-      itemCount: _mangaResults.length,
+      padding: const EdgeInsets.only(top: 8, bottom: 28),
+      itemCount: results.length,
       itemBuilder: (context, i) {
-        final r = _mangaResults[i];
-        final inLibrary = _alreadyInLibrary('manga', '${r.id}');
+        final r = results[i], owned = _alreadyInLibrary(r.type, r.id);
         return MediaTile(
-          coverUrl: r.coverUrl,
-          title: r.title,
-          placeholderIcon: Icons.auto_stories,
-          trailing: inLibrary
-              ? const Icon(Icons.check_circle, color: AppColors.accent)
-              : IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: () => _addManga(r),
-                ),
-          onTap: () => Navigator.of(
-            context,
-          ).push(appRoute(builder: (_) => MangaDetailScreen.preview(id: r.id))),
+          info: r.info,
+          trailing: IconButton(
+            tooltip: context.tr(owned ? 'explorer.owned' : 'explorer.added').replaceAll('{title}', r.info.title),
+            icon: Icon(owned ? Icons.check : Icons.add, color: context.colorAccent),
+            onPressed: owned ? null : r.add,
+          ),
+          onTap: () => openPreview(context, type: r.type, sourceId: r.id, info: r.info),
         );
       },
-    );
-  }
-}
-
-class _CategoryTile extends StatelessWidget {
-  final String? imageUrl;
-  final String title;
-  final VoidCallback onTap;
-  final bool inLibrary;
-  final VoidCallback onAdd;
-  final IconData placeholderIcon;
-
-  const _CategoryTile({
-    required this.imageUrl,
-    required this.title,
-    required this.onTap,
-    required this.inLibrary,
-    required this.onAdd,
-    this.placeholderIcon = Icons.menu_book,
-  });
-
-  Widget _placeholder(BuildContext context) => Container(
-        color: context.colorSurfaceVariant,
-        alignment: Alignment.center,
-        child: Icon(placeholderIcon, color: context.colorTextSecondary, size: 28),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 100,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 100,
-                    height: 120,
-                    child: imageUrl != null
-                        ? CachedNetworkImage(
-                            imageUrl: imageUrl!,
-                            fit: BoxFit.cover,
-                            errorWidget: (context, url, error) => _placeholder(context),
-                          )
-                        : _placeholder(context),
-                  ),
-                ),
-                Positioned(
-                  right: 2,
-                  bottom: 2,
-                  child: GestureDetector(
-                    onTap: inLibrary ? null : onAdd,
-                    child: Container(
-                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        inLibrary ? Icons.check_circle : Icons.add_circle_outline,
-                        color: inLibrary ? Colors.greenAccent : Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, height: 1.2),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -413,146 +332,96 @@ mixin _HidesOwnedTitles<W extends StatefulWidget> on State<W> {
   }
 }
 
-class _BookCategoryRow extends StatefulWidget {
+/// New titles of one kind, shown from the front.
+class _CategoryShelf<R> extends StatefulWidget {
   final String title;
-  final String subject;
+  final bool first;
+  final String type;
+  final Future<List<R>> Function() load;
+  final String Function(R) idOf;
+  final TitleInfo Function(R) infoOf;
   final bool Function(String type, String sourceId) alreadyInLibrary;
-  final void Function(BookSearchResult) onAdd;
+  final void Function(R) onAdd;
 
-  const _BookCategoryRow({
+  const _CategoryShelf({
+    super.key,
     required this.title,
-    required this.subject,
+    required this.first,
+    required this.type,
+    required this.load,
+    required this.idOf,
+    required this.infoOf,
     required this.alreadyInLibrary,
     required this.onAdd,
   });
 
   @override
-  State<_BookCategoryRow> createState() => _BookCategoryRowState();
+  State<_CategoryShelf<R>> createState() => _CategoryShelfState<R>();
 }
 
-class _BookCategoryRowState extends State<_BookCategoryRow> with _HidesOwnedTitles {
-  late final Future<List<BookSearchResult>> _future =
-      context.read<BookService>().discover(widget.subject);
+class _CategoryShelfState<R> extends State<_CategoryShelf<R>>
+    with _HidesOwnedTitles<_CategoryShelf<R>>, AutomaticKeepAliveClientMixin {
+  static const _width = 106.0;
+
+  late Future<List<R>> _future = widget.load();
+
+  // Scrolled away and back, the shelf must not fill up again from scratch.
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final library = context.watch<LibraryProvider>();
-    return FutureBuilder<List<BookSearchResult>>(
+    return FutureBuilder<List<R>>(
       future: _future,
       builder: (context, snapshot) {
         final data = snapshot.data;
         // Before the library's first snapshot, an empty list isn't an empty
-        // library — don't render the row unfiltered against it.
-        if (data == null || !library.isLoaded) return const SizedBox.shrink();
-        final items = withoutOwned(data, 'book', (r) => r.id, library);
-        if (items.isEmpty) return const SizedBox.shrink();
-        return _CategoryRowLayout(
-          title: widget.title,
-          count: items.length,
-          tileBuilder: (i) {
-            final r = items[i];
-            return _CategoryTile(
-              imageUrl: r.thumbnailUrl,
-              title: r.title,
-              inLibrary: widget.alreadyInLibrary('book', r.id),
-              onAdd: () => widget.onAdd(r),
-              onTap: () => Navigator.of(context).push(
-                appRoute(builder: (_) => BookDetailScreen.preview(id: r.id)),
-              ),
-            );
-          },
+        // library — don't fill the shelf unfiltered against it.
+        final items = data == null || !library.isLoaded ? null : withoutOwned(data, widget.type, widget.idOf, library);
+        if (items != null && items.isEmpty) return const SizedBox.shrink();
+        return Shelf(
+          label: widget.title,
+          height: FaceOut.heightFor(_width),
+          shaded: !widget.first,
+          child: snapshot.hasError
+              ? Center(
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.refresh),
+                    label: Text(context.tr('explorer.discoverFailed')),
+                    onPressed: () => setState(() => _future = widget.load()),
+                  ),
+                )
+              : AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  // The shelf stands there empty until its books are known,
+                  // instead of pushing the others down when they come.
+                  child: items == null
+                      ? const SizedBox.expand()
+                      : ShelfRow(
+                          count: items.length,
+                          gap: 14,
+                          builder: (context, i) {
+                            final r = items[i], info = widget.infoOf(r), id = widget.idOf(r);
+                            final owned = widget.alreadyInLibrary(widget.type, id);
+                            return Builder(
+                              builder: (context) => FaceOut(
+                                info: info,
+                                width: _width,
+                                owned: owned,
+                                addLabel: context
+                                    .tr(owned ? 'explorer.owned' : 'explorer.added')
+                                    .replaceAll('{title}', info.title),
+                                onAdd: () => widget.onAdd(r),
+                                onTap: () => openPreview(context, type: widget.type, sourceId: id, info: info),
+                              ),
+                            );
+                          },
+                        ),
+                ),
         );
       },
-    );
-  }
-}
-
-class _MangaCategoryRow extends StatefulWidget {
-  final String title;
-  final String sort;
-  final bool Function(String type, String sourceId) alreadyInLibrary;
-  final void Function(MangaSearchResult) onAdd;
-
-  const _MangaCategoryRow({
-    required this.title,
-    required this.sort,
-    required this.alreadyInLibrary,
-    required this.onAdd,
-  });
-
-  @override
-  State<_MangaCategoryRow> createState() => _MangaCategoryRowState();
-}
-
-class _MangaCategoryRowState extends State<_MangaCategoryRow> with _HidesOwnedTitles {
-  late final Future<List<MangaSearchResult>> _future =
-      context.read<MangaService>().discover(sort: widget.sort);
-
-  @override
-  Widget build(BuildContext context) {
-    final library = context.watch<LibraryProvider>();
-    return FutureBuilder<List<MangaSearchResult>>(
-      future: _future,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        if (data == null || !library.isLoaded) return const SizedBox.shrink();
-        final items = withoutOwned(data, 'manga', (r) => '${r.id}', library);
-        if (items.isEmpty) return const SizedBox.shrink();
-        return _CategoryRowLayout(
-          title: widget.title,
-          count: items.length,
-          tileBuilder: (i) {
-            final r = items[i];
-            return _CategoryTile(
-              imageUrl: r.coverUrl,
-              title: r.title,
-              inLibrary: widget.alreadyInLibrary('manga', '${r.id}'),
-              onAdd: () => widget.onAdd(r),
-              onTap: () => Navigator.of(context).push(
-                appRoute(builder: (_) => MangaDetailScreen.preview(id: r.id)),
-              ),
-              placeholderIcon: Icons.auto_stories,
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-class _CategoryRowLayout extends StatelessWidget {
-  final String title;
-  final int count;
-  final Widget Function(int index) tileBuilder;
-
-  const _CategoryRowLayout({
-    required this.title,
-    required this.count,
-    required this.tileBuilder,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-        ),
-        SizedBox(
-          height: 180,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: count,
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: tileBuilder(index),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -83,7 +83,7 @@ class MangaService {
         media(search: $search, type: MANGA) {
           id
           title { romaji english }
-          coverImage { large }
+          coverImage { large color }
           volumes
         }
       }
@@ -93,7 +93,8 @@ class MangaService {
   static const _detailsFields = '''
         id
         title { romaji english }
-        coverImage { large }
+        coverImage { large color }
+        bannerImage
         description(asHtml: false)
         volumes
         chapters
@@ -145,7 +146,7 @@ class MangaService {
         media(type: MANGA, sort: $sort) {
           id
           title { romaji english }
-          coverImage { large }
+          coverImage { large color }
           volumes
         }
       }

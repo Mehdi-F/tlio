@@ -1,91 +1,55 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../logic/progress.dart';
+import '../shelf/cover.dart';
+import '../shelf/shelf.dart';
 import '../theme/app_theme.dart';
 
-/// Card-style row for a book/manga list — rounded thumbnail on a surface
-/// background, bold title, secondary subtitle. Replaces the bare ListTile
-/// used across Books & BD, Manga, and Explorer's search results.
+/// A title in a list: its cover, its name in full, and what there is to say
+/// about it.
 class MediaTile extends StatelessWidget {
-  final String? coverUrl;
-  final String title;
+  final TitleInfo info;
   final String? subtitle;
   final Widget? trailing;
-  final VoidCallback? onTap;
-  final IconData placeholderIcon;
-  final bool dimmed;
+  final VoidCallback onTap;
 
-  const MediaTile({
-    super.key,
-    required this.coverUrl,
-    required this.title,
-    this.subtitle,
-    this.trailing,
-    this.onTap,
-    this.placeholderIcon = Icons.menu_book,
-    this.dimmed = false,
-  });
+  const MediaTile({super.key, required this.info, required this.onTap, this.subtitle, this.trailing});
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: dimmed ? 0.6 : 1,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          color: context.colorSurface,
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 48,
-                  height: 68,
-                  child: coverUrl != null
-                      ? CachedNetworkImage(
-                          imageUrl: coverUrl!,
-                          fit: BoxFit.cover,
-                          errorWidget: (context, url, error) => Container(
-                            color: context.colorSurfaceVariant,
-                            alignment: Alignment.center,
-                            child: Icon(placeholderIcon, color: context.colorTextSecondary, size: 20),
-                          ),
-                        )
-                      : Container(
-                          color: context.colorSurfaceVariant,
-                          alignment: Alignment.center,
-                          child: Icon(placeholderIcon, color: context.colorTextSecondary, size: 20),
-                        ),
-                ),
+    final secondary = TextStyle(color: context.colorTextSecondary, fontSize: 14);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(shelfMargin, 8, 12, 8),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 72,
+              decoration: const BoxDecoration(
+                boxShadow: [BoxShadow(color: Color(0x59000000), blurRadius: 3, offset: Offset(0, 1))],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle!,
-                        style: TextStyle(color: context.colorTextSecondary, fontSize: 13),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
+              child: CoverFront(url: info.coverUrl, title: info.title),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    info.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, height: 1.2),
+                  ),
+                  if (info.author case final author? when author.isNotEmpty) Text(author, style: secondary),
+                  if (subtitle case final text? when text.isNotEmpty) Text(text, style: secondary),
+                ],
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            ?trailing,
+          ],
         ),
       ),
     );

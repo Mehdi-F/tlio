@@ -5,11 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tlio/screens/login_screen.dart';
 import 'package:tlio/services/body_store.dart';
-import 'package:tlio/widgets/skeletons.dart';
+import 'package:tlio/shelf/shelf.dart';
 
-import 'harness.dart';
+import '../../test_screens/harness.dart';
 
 const _empty = 'Aucun titre dans ta bibliothèque.';
+
+/// A book on its shelf, by the beginning of what a screen reader says of it.
+Finder onShelf(String title) => find.bySemanticsLabel(RegExp('^${RegExp.escape(title)}'));
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'settings_language': 'fr'}));
@@ -27,11 +30,11 @@ void main() {
       final snapshot = Completer<void>();
       final library = FakeLibraryService([book('germinal', pagesRead: 100)], firstSnapshot: snapshot.future);
       await start(tester, sampleApp(library: library));
-      expect(find.byType(MediaListSkeleton), findsOneWidget);
+      expect(find.byType(ShelvesSkeleton), findsOneWidget);
       expect(find.text(_empty), findsNothing);
       snapshot.complete();
       await settle(tester);
-      expect(find.text('Germinal'), findsOneWidget);
+      expect(onShelf('Germinal'), findsOneWidget);
       await close(tester);
     });
 
@@ -47,7 +50,7 @@ void main() {
       await close(tester);
       final second = FakeCatalogue();
       await start(tester, sampleApp(library: FakeLibraryService(items), store: store, catalogue: second), 3);
-      expect(find.text('Germinal'), findsOneWidget);
+      expect(onShelf('Germinal'), findsOneWidget);
       expect(second.requests, 0);
       await close(tester);
     });
@@ -58,9 +61,9 @@ void main() {
         tester,
         sampleApp(library: FakeLibraryService([book('germinal'), book('cimes')]), catalogue: catalogue),
       );
-      expect(find.text('Germinal'), findsOneWidget);
-      expect(find.text('Titre indisponible'), findsOneWidget);
-      expect(find.textContaining('cimes'), findsNothing);
+      expect(onShelf('Germinal'), findsOneWidget);
+      expect(onShelf('Titre indisponible'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('cimes')), findsNothing);
       await close(tester);
     });
 
@@ -85,10 +88,10 @@ void main() {
       expect(library.listeners, 0);
       auth.change(sampleUser);
       await settle(tester);
-      expect(find.text('Germinal'), findsOneWidget);
+      expect(onShelf('Germinal'), findsOneWidget);
       library.put(uid: 'u1', item: book('horla'));
       await settle(tester);
-      expect(find.text('Le Horla'), findsOneWidget);
+      expect(onShelf('Le Horla'), findsOneWidget);
       await close(tester);
     });
   });
@@ -97,13 +100,13 @@ void main() {
     testWidgets('offline, every tap counts at once', (tester) async {
       final library = FakeLibraryService([book('germinal', pagesRead: 100)], offline: true);
       await start(tester, sampleApp(library: library));
-      await tester.tap(find.text('Germinal'));
+      await tester.tap(onShelf('Germinal'));
       await settle(tester);
       for (var i = 0; i < 3; i++) {
         await tester.tap(find.text('+10'));
       }
       await tester.pump();
-      expect(find.text('130/590 pages lues'), findsOneWidget);
+      expect(find.text('130 pages sur 590'), findsOneWidget);
       expect(library.item('book_germinal').pagesRead, 130);
       await close(tester);
     });
@@ -111,7 +114,7 @@ void main() {
     testWidgets('a number typed and left there is kept', (tester) async {
       final library = FakeLibraryService([book('germinal', pagesRead: 100)]);
       await start(tester, sampleApp(library: library));
-      await tester.tap(find.text('Germinal'));
+      await tester.tap(onShelf('Germinal'));
       await settle(tester);
       await tester.enterText(find.byType(TextField), '240');
       FocusManager.instance.primaryFocus?.unfocus();
@@ -123,7 +126,7 @@ void main() {
     testWidgets('without a page count, the reader gives their own', (tester) async {
       final library = FakeLibraryService([book('horla')]);
       await start(tester, sampleApp(library: library));
-      await tester.tap(find.text('Le Horla'));
+      await tester.tap(onShelf('Le Horla'));
       await settle(tester);
       expect(find.text('Nombre de pages inconnu.'), findsOneWidget);
       await tester.tap(find.byTooltip('Indiquer le nombre de pages'));
@@ -131,7 +134,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, '130');
       await tester.tap(find.text('Enregistrer'));
       await settle(tester);
-      expect(find.text('0/130 pages lues'), findsOneWidget);
+      expect(find.text('0 pages sur 130'), findsOneWidget);
       await tester.tap(find.text('+10'));
       await settle(tester);
       expect(library.item('book_horla').pagesTotal, 130);
@@ -142,7 +145,7 @@ void main() {
     testWidgets('removing can be undone, progress included', (tester) async {
       final library = FakeLibraryService([book('germinal', pagesRead: 100)]);
       await start(tester, sampleApp(library: library));
-      await tester.tap(find.text('Germinal'));
+      await tester.tap(onShelf('Germinal'));
       await settle(tester);
       await tester.tap(find.byIcon(Icons.more_vert).last);
       await settle(tester);
@@ -153,48 +156,140 @@ void main() {
       await tester.tap(find.text('Annuler'));
       await settle(tester);
       expect(library.item('book_germinal').pagesRead, 100);
-      expect(find.text('Germinal'), findsOneWidget);
+      expect(onShelf('Germinal'), findsOneWidget);
       await close(tester);
     });
   });
 
-  testWidgets('a manga: volumes are marked offline, one by one', (tester) async {
-    final library = FakeLibraryService([series(1, read: 2)], offline: true);
+  group('the manga shelves', () {
+    Finder volume(int n) => find.bySemanticsLabel(RegExp('^Vents du Nord, Tome $n,'));
+
+    testWidgets('touching a volume marks it, and those skipped before it, even offline', (tester) async {
+      final library = FakeLibraryService([series(1, read: 2)], offline: true);
+      await start(tester, sampleApp(library: library));
+      await tester.tap(find.text('Manga'));
+      await settle(tester);
+      expect(find.text('2 tomes sur 12'), findsOneWidget);
+      await tester.tap(volume(5));
+      await settle(tester, 6);
+      expect(find.text('5 tomes sur 12'), findsOneWidget);
+      expect(find.text('Tomes 3 à 5 lus.'), findsOneWidget);
+      expect(library.item('manga_1').volumeReadAt.keys, containsAll(['1', '2', '3', '4', '5']));
+      await tester.tap(find.text('Annuler'));
+      await settle(tester, 6);
+      expect(library.item('manga_1').volumesRead, 2);
+      await close(tester);
+    });
+
+    testWidgets('a read volume is taken back alone, and undoing brings its date back', (tester) async {
+      final library = FakeLibraryService([series(1, read: 4)]);
+      final date = library.item('manga_1').volumeReadAt['3'];
+      await start(tester, sampleApp(library: library));
+      await tester.tap(find.text('Manga'));
+      await settle(tester);
+      await tester.tap(volume(3));
+      await settle(tester, 6);
+      expect(library.item('manga_1').volumeReadAt.keys, unorderedEquals(['1', '2', '4']));
+      await tester.tap(find.text('Annuler'));
+      await settle(tester, 6);
+      expect(library.item('manga_1').volumeReadAt['3'], date);
+      await close(tester);
+    });
+
+    testWidgets('a series that goes on offers the next volume', (tester) async {
+      final library = FakeLibraryService([series(2, read: 9)]);
+      await start(tester, sampleApp(library: library));
+      await tester.tap(find.text('Manga'));
+      await settle(tester);
+      expect(find.text('9 tomes lus'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Atelier Zéro, Tome 10, à lire'));
+      await settle(tester, 6);
+      expect(find.text('10 tomes lus'), findsOneWidget);
+      expect(find.bySemanticsLabel('Atelier Zéro, Tome 11, à lire'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('the shelf opens the series, where each volume counts alone', (tester) async {
+      final library = FakeLibraryService([series(1, read: 2)]);
+      await start(tester, sampleApp(library: library));
+      await tester.tap(find.text('Manga'));
+      await settle(tester);
+      await tester.tap(find.text('2 tomes sur 12'));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Tome 6, à lire'));
+      await settle(tester);
+      expect(library.item('manga_1').volumeReadAt.keys, unorderedEquals(['1', '2', '6']));
+      await close(tester);
+    });
+  });
+
+  testWidgets('BD have their own filter', (tester) async {
+    final library = FakeLibraryService([book('germinal'), book('cimes', pagesRead: 20)]);
     await start(tester, sampleApp(library: library));
-    await tester.tap(find.text('Manga').last);
+    expect(onShelf('Germinal'), findsOneWidget);
+    await tester.tap(find.text('BD'));
     await settle(tester);
-    expect(find.textContaining('2/12'), findsOneWidget);
-    await tester.tap(find.text('Vents du Nord').last);
-    await settle(tester);
-    await tester.tap(find.widgetWithText(FilterChip, '3'));
-    await tester.tap(find.widgetWithText(FilterChip, '4'));
-    await settle(tester);
-    expect(library.item('manga_1').volumesRead, 4);
-    expect(library.item('manga_1').volumeReadAt.keys, containsAll(['1', '2', '3', '4']));
-    await tester.tap(find.widgetWithText(FilterChip, '3'));
-    await settle(tester);
-    expect(library.item('manga_1').volumesRead, 3);
+    expect(onShelf('Germinal'), findsNothing);
+    expect(onShelf('Les Cimes bleues'), findsOneWidget);
     await close(tester);
   });
 
-  testWidgets('the profile has a BD section', (tester) async {
-    final library = FakeLibraryService([book('germinal'), book('cimes', pagesRead: 20)]);
+  testWidgets('the list says every title in full, and stays the choice', (tester) async {
+    final library = FakeLibraryService([book('germinal', pagesRead: 100)]);
     await start(tester, sampleApp(library: library));
-    tester.view.physicalSize = const Size(390, 2600);
-    await tester.tap(find.text('Profil').last);
+    await tester.tap(find.text('Liste'));
     await settle(tester);
-    expect(find.text('BD'), findsOneWidget);
+    expect(find.text('Germinal'), findsOneWidget);
+    expect(find.text('100 pages sur 590'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getBool('books_as_list'), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('the profile piles up the year and leaves room for the goal', (tester) async {
+    final library = FakeLibraryService([book('germinal', pagesRead: 590, daysAgo: 0), series(1, read: 2)]);
+    await start(tester, sampleApp(library: library, goal: 40));
+    await tester.tap(find.text('Profil'));
+    await settle(tester);
+    expect(find.text('Camille'), findsOneWidget);
+    expect(find.text('Ma pile de ${DateTime.now().year}'), findsOneWidget);
+    expect(find.textContaining('sur 40'), findsOneWidget);
+    expect(find.textContaining('encore'), findsOneWidget);
+    await tester.tap(onShelf('Germinal'));
+    await settle(tester);
+    expect(find.text('100 %'), findsOneWidget);
     await close(tester);
   });
 
   testWidgets('Explorer adds a title at once, even offline', (tester) async {
     final library = FakeLibraryService([], offline: true);
     await start(tester, sampleApp(library: library));
-    await tester.tap(find.text('Explorer').last);
+    await tester.tap(find.text('Explorer'));
     await settle(tester);
-    await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Ajouter ')).first);
     await settle(tester);
     expect(library.items, hasLength(1));
+    expect(find.bySemanticsLabel(RegExp('est dans ta bibliothèque')), findsWidgets);
     await close(tester);
+  });
+
+  group('the opening', () {
+    testWidgets('gives way to the library', (tester) async {
+      await start(tester, sampleApp(library: FakeLibraryService([book('germinal', pagesRead: 9)]), intro: true), 10);
+      expect(find.bySemanticsLabel('The Library Is Open'), findsOneWidget);
+      expect(onShelf('Germinal'), findsNothing);
+      await settle(tester, 25);
+      expect(find.bySemanticsLabel('The Library Is Open'), findsNothing);
+      expect(onShelf('Germinal'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a touch skips it', (tester) async {
+      await start(tester, sampleApp(library: FakeLibraryService([]), intro: true), 3);
+      await tester.tapAt(const Offset(200, 200));
+      await settle(tester, 9);
+      expect(find.text(_empty), findsOneWidget);
+      expect(find.bySemanticsLabel('The Library Is Open'), findsNothing);
+      await close(tester);
+    });
   });
 }

@@ -8,8 +8,23 @@ class TitleInfo {
   /// Pages of a book, or volumes of a manga; null when nobody knows.
   final int? total;
   final bool isComic;
+  final String? author;
 
-  const TitleInfo({required this.title, required this.coverUrl, required this.total, this.isComic = false});
+  /// A wide picture of a manga, when AniList has one.
+  final String? bannerUrl;
+
+  /// The main colour of the cover according to AniList, `#e4a15d`.
+  final String? color;
+
+  const TitleInfo({
+    required this.title,
+    required this.coverUrl,
+    required this.total,
+    this.isComic = false,
+    this.author,
+    this.bannerUrl,
+    this.color,
+  });
 }
 
 /// Pages or volumes read so far.

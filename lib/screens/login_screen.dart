@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../shelf/letter_books.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
 
@@ -45,12 +46,12 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/icon/icon_foreground.png', width: 96, height: 96),
-              const SizedBox(height: 20),
-              const Text(
+              const TlioLogo(width: 190),
+              const SizedBox(height: 28),
+              Text(
                 'The Library Is Open',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppColors.accent, letterSpacing: 0.3),
+                style: displayStyle(34),
               ),
               const SizedBox(height: 8),
               Text(context.tr('login.tagline'), style: TextStyle(color: context.colorTextSecondary, fontSize: 14)),
