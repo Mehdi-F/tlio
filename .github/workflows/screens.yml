@@ -1,11 +1,9 @@
 name: Screens
 
 # Renders the main screens with sample data and prints them (base64) in the
-# log, to review the design without a device. Manual, or on design branches.
+# log, to review the design without a device. By hand.
 on:
   workflow_dispatch:
-  push:
-    branches: [etagere]
 
 permissions:
   contents: read
