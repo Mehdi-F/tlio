@@ -6,36 +6,30 @@ def req(u,d=None,h={}):
     except urllib.error.HTTPError as e: return e.code,e.headers.get('access-control-allow-origin'),e.read()[:200]
     except Exception as e: return 0,None,str(e)[:200]
 Q='query($s:String){Page(page:1,perPage:4){media(search:$s,type:MANGA){id idMal title{romaji english native} status volumes chapters startDate{year} endDate{year} staff(perPage:2){nodes{name{full}}}}}}'
-S=['Pokémon Adventures: Red, Green & Blue','Pokémon Adventures: Yellow','Pokémon Adventures: Gold, Silver & Crystal','One Piece','Jujutsu Kaisen','Vinland Saga','Dandadan','Death Note']
-for s in S:
+
+Q=Q.replace('perPage:4','perPage:25').replace('volumes chapters','volumes chapters format')
+seen={}
+for s in ['Pocket Monsters SPECIAL','Pokemon Adventures','Pokémon SPECIAL','Pokemon Yellow','Pokemon Red']:
     c,cors,j=req('https://graphql.anilist.co',{'query':Q,'variables':{'s':s}})
-    if c!=200: print('PROBE anilist',s,c,j); continue
-    for k,m in enumerate(j['data']['Page']['media'][:1]):
-        t=m['title']['english'] or m['title']['romaji']; print('PROBE ==',s,'->',m['id'],m['idMal'],m['title']['romaji'],'|',m['title']['english'],'|',m['status'],'vol',m['volumes'],'ch',m['chapters'],m['startDate']['year'],m['endDate']['year'])
-        # Kitsu
-        if m['idMal']:
-            c,cors,k1=req(f"https://kitsu.io/api/edge/mappings?filter[externalSite]=myanimelist/manga&filter[externalId]={m['idMal']}&include=item",None,{'Accept':'application/vnd.api+json','Content-Type':'application/vnd.api+json'})
-            a=[x['attributes'] for x in (k1.get('included') or [])] if isinstance(k1,dict) else k1
-            print('PROBE   kitsu',c,cors,[(x['canonicalTitle'],x.get('volumeCount'),x['status']) for x in a] if isinstance(a,list) else a)
-        # MangaUpdates
-        for name in dict.fromkeys([t,m['title']['romaji']]):
-            c,cors,u=req('https://api.mangaupdates.com/v1/series/search',{'search':name,'perpage':4})
-            if c==200:
-                for r in u['results'][:3]:
-                    i=r['record']['series_id']; c2,co2,d=req(f'https://api.mangaupdates.com/v1/series/{i}')
-                    if c2==200: print('PROBE   mu',co2,i,r['hit_title'],'|',d['title'],'|',d['type'],d['year'],'|',repr(d.get('status'))[:150],'completed',d.get('completed'))
-                    time.sleep(.4)
-            else: print('PROBE   mu',c,cors,u)
-        # MangaDex
-        c,cors,x=req('https://api.mangadex.org/manga?limit=8&title='+urllib.parse.quote(m['title']['romaji']))
-        if c==200:
-            for r in x['data']:
-                at=r['attributes']
-                if (at.get('links') or {}).get('al')==str(m['id']):
-                    c3,co3,g=req(f"https://api.mangadex.org/manga/{r['id']}/aggregate"); v=g.get('volumes') if isinstance(g,dict) else None
-                    print('PROBE   mdex',cors,at['status'],'lastVolume',at.get('lastVolume'),'agg',len(v) if v else v)
-        else: print('PROBE   mdex',c,cors,x)
-        # Wikidata
-        q='SELECT ?i ?n ?l WHERE{?i wdt:P8731 "%s". OPTIONAL{?i wdt:P2635 ?n} OPTIONAL{?i wdt:P1476 ?l}} LIMIT 3'%m['id']
-        c,cors,w=req('https://query.wikidata.org/sparql?format=json&query='+urllib.parse.quote(q)); print('PROBE   wikidata',c,cors,[(b['i']['value'].split('/')[-1],b.get('n',{}).get('value')) for b in w['results']['bindings']] if c==200 else w)
+    for m in (j['data']['Page']['media'] if c==200 else []):
+        if m['id'] in seen: continue
+        seen[m['id']]=m; print('PROBE ==',m['id'],m['idMal'],m['title']['romaji'],'|',m['title']['english'],'|',m['status'],m['format'],'vol',m['volumes'],'ch',m['chapters'],m['startDate']['year'],m['endDate']['year'])
     time.sleep(1)
+P=[m for m in seen.values() if re.search('dventures|SPECIAL|Special',str(m['title']))]
+for m in P[:14]:
+    c,cors,k1=req(f"https://kitsu.io/api/edge/mappings?filter[externalSite]=myanimelist/manga&filter[externalId]={m['idMal']}&include=item",None,{'Accept':'application/vnd.api+json','Content-Type':'application/vnd.api+json'})
+    a=[(x['attributes']['canonicalTitle'],x['attributes'].get('volumeCount'),x['attributes']['status']) for x in (k1.get('included') or [])] if isinstance(k1,dict) else k1
+    q='SELECT ?i ?iLabel ?n ?u WHERE{?i wdt:P8731 "%s". OPTIONAL{?i p:P2635/psv:P2635 ?v. ?v wikibase:quantityAmount ?n; wikibase:quantityUnit ?u} SERVICE wikibase:label{bd:serviceParam wikibase:language "en"}} LIMIT 5'%m['id']
+    c,cors,w=req('https://query.wikidata.org/sparql?format=json&query='+urllib.parse.quote(q)); print('PROBE  ',m['id'],m['title']['english'] or m['title']['romaji'],'kitsu',a,'wd',[(b['iLabel']['value'],b.get('n',{}).get('value'),b.get('u',{}).get('value','').split('/')[-1]) for b in w['results']['bindings']] if c==200 else (c,w))
+    c,cors,x=req('https://api.jikan.moe/v4/manga/%s'%m['idMal']); print('PROBE     mal',x['data']['title'],x['data']['volumes'],x['data']['status'],x['data']['published']['string'] if c==200 else x) if c==200 else print('PROBE     mal',c)
+    time.sleep(1.2)
+# unités et précisions Wikidata
+for al in ['30013','30642','132029','101517','30002','105398','85486','74347','31706','53390']:
+    q='SELECT ?iLabel ?n ?u ?uLabel ?t ?p WHERE{?i wdt:P8731 "%s"; p:P2635 ?s. ?s psv:P2635 ?v. ?v wikibase:quantityAmount ?n; wikibase:quantityUnit ?u. OPTIONAL{?s pq:P585 ?t} OPTIONAL{?s pq:P518 ?p} SERVICE wikibase:label{bd:serviceParam wikibase:language "en"}}'%al
+    c,cors,w=req('https://query.wikidata.org/sparql?format=json&query='+urllib.parse.quote(q)); print('PROBE wd',al,[(b['iLabel']['value'],b['n']['value'],b['uLabel']['value'],b.get('t',{}).get('value','')[:10],b.get('p',{}).get('value','').split('/')[-1]) for b in w['results']['bindings']] if c==200 else (c,w)); time.sleep(.6)
+O.pop('Origin')
+for t in ['One Piece','Pokemon Adventures']:
+    c,cors,u=req('https://api.mangaupdates.com/v1/series/search',{'search':t,'perpage':3}); print('PROBE mu sans origine',c,(u['results'][0]['record']['title'] if c==200 else u))
+    if c==200:
+        for r in u['results'][:3]:
+            c2,co2,d=req(f"https://api.mangaupdates.com/v1/series/{r['record']['series_id']}"); print('PROBE   ',d['title'],repr(d.get('status'))[:260]) if c2==200 else None
