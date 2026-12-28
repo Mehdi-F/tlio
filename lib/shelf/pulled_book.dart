@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/localization_context.dart';
 import '../logic/progress.dart';
 import '../models/library_item.dart';
 import '../screens/book_detail_screen.dart';
@@ -229,6 +230,24 @@ class _Volume extends StatelessWidget {
                 child: Transform(alignment: Alignment.centerLeft, transform: _facing(angle), child: cover),
               ),
           ],
+        ),
+      );
+}
+
+/// Puts the book back. The arrow at the top and the phone's own gesture do
+/// it too, but this one says so, and looks like a button.
+class PutBack extends StatelessWidget {
+  const PutBack({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: OutlinedButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            side: BorderSide(color: context.colorTextPrimary, width: 1.5),
+          ),
+          child: Text(context.tr('detail.putBack')),
         ),
       );
 }

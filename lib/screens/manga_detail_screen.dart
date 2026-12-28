@@ -124,6 +124,8 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
           ),
           const SizedBox(height: 4),
           _VolumeWall(info: details.info, item: item, total: total, onTap: _toggle),
+          const SizedBox(height: 24),
+          const PutBack(),
           if (details.description.isNotEmpty) ...[
             const SizedBox(height: 24),
             DefaultTextStyle.merge(

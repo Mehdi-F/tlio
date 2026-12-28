@@ -223,6 +223,21 @@ void main() {
     });
   });
 
+  testWidgets('a book goes back to its shelf', (tester) async {
+    await start(tester, sampleApp(library: FakeLibraryService([book('germinal', pagesRead: 100)])));
+    await tester.tap(onShelf('Germinal'));
+    await settle(tester);
+    // Its place is empty meanwhile, and the page is on top.
+    expect(find.text('100 pages sur 590'), findsOneWidget);
+    await tester.tap(find.text("Reposer sur l'étagère"));
+    await settle(tester);
+    expect(find.text("Reposer sur l'étagère"), findsNothing);
+    await tester.tap(onShelf('Germinal'));
+    await settle(tester);
+    expect(find.text("Reposer sur l'étagère"), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('BD have their own filter', (tester) async {
     final library = FakeLibraryService([book('germinal'), book('cimes', pagesRead: 20)]);
     await start(tester, sampleApp(library: library));
