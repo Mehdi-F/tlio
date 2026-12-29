@@ -333,19 +333,28 @@ class ShelfTabs extends StatelessWidget {
                               ),
                               child: MediaQuery.withClampedTextScaling(
                                 maxScaleFactor: 1.2,
-                                child: Badge(
-                                  isLabelVisible: marked.contains(i),
-                                  smallSize: 9,
-                                  offset: const Offset(9, -3),
-                                  backgroundColor: i == selected ? context.colorOnAccent : context.colorAccent,
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    style: displayStyle(
-                                      17,
-                                      color: i == selected ? context.colorOnAccent : context.colorTextSecondary,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      style: displayStyle(
+                                        17,
+                                        color: i == selected ? context.colorOnAccent : context.colorTextSecondary,
+                                      ),
                                     ),
-                                  ),
+                                    if (marked.contains(i))
+                                      Positioned(
+                                        key: const ValueKey('mark'),
+                                        right: -10,
+                                        top: -3,
+                                        child: CircleAvatar(
+                                          radius: 4,
+                                          backgroundColor: i == selected ? context.colorOnAccent : context.colorAccent,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),

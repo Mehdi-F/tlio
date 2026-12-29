@@ -12,8 +12,8 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'settings_language': 'fr'}));
 
   final library = FakeLibraryService([book('germinal', pagesRead: 100)], ofOthers: {
-    'alex': [book('nana', pagesRead: 500), series(1, read: 3)],
-    'dominique': [book('bel-ami', pagesRead: 40)],
+    'alex': [book('germinal', pagesRead: 500), series(1, read: 3)],
+    'dominique': [book('horla', pagesRead: 40)],
   });
 
   Future<void> open(WidgetTester tester, FakeLinkService links, String page) async {
@@ -39,10 +39,10 @@ void main() {
     expect(links.follows, {('u1', 'alex'): true});
     expect(find.text('Suivi'), findsOneWidget);
     await tap(tester, 'Sa bibliothèque');
-    expect(onShelf('Nana'), findsOneWidget);
+    expect(onShelf('Germinal'), findsOneWidget);
     await tap(tester, 'Suivi');
     expect(links.follows, isEmpty);
-    expect(onShelf('Nana'), findsOneWidget);
+    expect(onShelf('Germinal'), findsOneWidget);
     await close(tester);
   });
 
@@ -60,15 +60,15 @@ void main() {
     await settle(tester);
     expect(find.text('40 pages, 0 tome'), findsOneWidget);
     await tap(tester, 'Sa bibliothèque');
-    expect(onShelf('Bel-Ami'), findsOneWidget);
+    expect(onShelf('Le Horla'), findsOneWidget);
 
     // Leaving closes it, after a question.
     await tap(tester, 'Suivi');
     await tap(tester, 'Annuler');
-    expect(onShelf('Bel-Ami'), findsOneWidget);
+    expect(onShelf('Le Horla'), findsOneWidget);
     await tap(tester, 'Suivi');
     await tap(tester, 'Ne plus suivre');
-    expect(onShelf('Bel-Ami'), findsNothing);
+    expect(onShelf('Le Horla'), findsNothing);
     expect(find.textContaining('Ce profil est privé'), findsOneWidget);
     await close(tester);
   });
@@ -79,8 +79,8 @@ void main() {
       ..follows[('dominique', 'u1')] = false;
     await links.setPrivate(uid: 'u1', private: true);
     await start(tester, sampleApp(library: library, links: links));
-    Badge mark() => tester.widget<Badge>(find.ancestor(of: find.text('Profil'), matching: find.byType(Badge)));
-    expect(mark().isLabelVisible, isTrue);
+    final mark = find.byKey(const ValueKey('mark'));
+    expect(mark, findsOneWidget);
     await tap(tester, 'Profil');
     expect(find.text('2 demandes à accepter'), findsOneWidget);
     await tap(tester, 'Amis');
@@ -91,11 +91,13 @@ void main() {
     expect(links.follows.keys, [('alex', 'u1')]);
     expect(find.text('Demandes'), findsNothing);
     expect(find.text('Te suivent'), findsOneWidget);
-    expect(mark().isLabelVisible, isFalse);
     await tap(tester, 'Retirer');
     await tester.tap(find.widgetWithText(FilledButton, 'Retirer'));
     await settle(tester);
     expect(links.follows, isEmpty);
+    await tester.pageBack();
+    await settle(tester);
+    expect(mark, findsNothing);
     await close(tester);
   });
 

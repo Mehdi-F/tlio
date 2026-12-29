@@ -43,7 +43,10 @@ class ReaderAvatar extends StatelessWidget {
 class FollowButton extends StatelessWidget {
   final Reader reader;
 
-  const FollowButton({super.key, required this.reader});
+  /// Next to a button that matters more.
+  final bool quiet;
+
+  const FollowButton({super.key, required this.reader, this.quiet = false});
 
   Future<void> _stop(BuildContext context) async {
     final readers = context.read<ReadersProvider>(), name = readerName(context, reader);
@@ -69,7 +72,7 @@ class FollowButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final readers = context.watch<ReadersProvider>();
     return switch (readers.followState(reader)) {
-      FollowState.none => FilledButton(
+      FollowState.none => (quiet ? OutlinedButton.new : FilledButton.new)(
           onPressed: () => saveFollow(context, readers.follow(reader)),
           child: Text(context.tr(reader.isPrivate ? 'friends.ask' : 'friends.follow')),
         ),

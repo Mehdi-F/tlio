@@ -183,7 +183,7 @@ class _ReaderCardState extends State<_ReaderCard> {
               ),
               const SizedBox(width: 10),
             ],
-            Expanded(child: FollowButton(reader: reader)),
+            Expanded(child: FollowButton(reader: reader, quiet: open)),
           ],
         ),
       ],
@@ -434,7 +434,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             Expanded(
               child: Column(
                 children: [
-                  Text('$pagesRead', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text(context.number(pagesRead), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   Text(context.tr('profile.pagesRead'), style: TextStyle(color: context.colorTextSecondary, fontSize: 12)),
                 ],
               ),
@@ -442,7 +442,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             Expanded(
               child: Column(
                 children: [
-                  Text('$volumesRead', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text(context.number(volumesRead), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   Text(context.tr('profile.volumesRead'), style: TextStyle(color: context.colorTextSecondary, fontSize: 12)),
                 ],
               ),
