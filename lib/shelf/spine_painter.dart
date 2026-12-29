@@ -176,13 +176,14 @@ class VolumePainter extends CustomPainter {
     required this.wall,
   });
 
-  static const _label = 26.0;
+  /// Height of the number, under the picture.
+  static const label = 26.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRRect(_shape(size));
-    final art = Size(size.width, size.height - _label);
+    final art = Size(size.width, size.height - label);
     canvas.drawRect(Offset.zero & size, Paint()..color = colors.main);
     final picture = this.picture;
     if (picture != null) {
@@ -197,7 +198,7 @@ class VolumePainter extends CustomPainter {
       );
     }
     if (read) {
-      canvas.drawRect(Rect.fromLTWH(0, art.height, size.width, _label), Paint()..color = const Color(0xFFFBFAF6));
+      canvas.drawRect(Rect.fromLTWH(0, art.height, size.width, label), Paint()..color = const Color(0xFFFBFAF6));
       paintSpineLight(canvas, size);
     } else {
       canvas.drawRect(Offset.zero & size, Paint()..color = wall.withValues(alpha: .84));
@@ -217,7 +218,7 @@ class VolumePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
-    p.paint(canvas, Offset((size.width - p.width) / 2, art.height + (_label - p.height) / 2));
+    p.paint(canvas, Offset((size.width - p.width) / 2, art.height + (label - p.height) / 2));
     p.dispose();
     canvas.restore();
   }

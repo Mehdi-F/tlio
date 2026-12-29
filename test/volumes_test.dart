@@ -55,4 +55,11 @@ void main() {
     }
     expect(pictureSlot(3, 3), (index: 2, count: 3));
   });
+
+  test('a short series shows its cover, a longer one its wide picture', () {
+    double row(int volumes, double width) => volumes * width / 132;
+    expect([for (var n = 1; n <= 5; n++) coverFits(row(n, 40))], everyElement(isTrue));
+    expect([for (var n = 7; n <= 14; n++) coverFits(row(n, 40))], everyElement(isFalse));
+    expect(coverFits(row(12, 27)), isFalse);
+  });
 }

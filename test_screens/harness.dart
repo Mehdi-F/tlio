@@ -310,7 +310,7 @@ class FakeCatalogue {
       'title': {'romaji': title},
       'volumes': volumes,
       'status': ongoing.contains(id) ? 'RELEASING' : 'FINISHED',
-      'coverImage': {'large': pictures ? 'https://covers.test/${fileOf(title)}.jpg' : null, 'color': '#a9446b'},
+      'coverImage': {'extraLarge': pictures ? 'https://covers.test/${fileOf(title)}.jpg' : null, 'color': '#a9446b'},
       'bannerImage': picture == null ? null : 'https://covers.test/fresque-$picture.jpg',
       'description': 'Un court résumé.',
     };

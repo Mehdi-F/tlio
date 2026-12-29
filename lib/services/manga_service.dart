@@ -45,7 +45,7 @@ class MangaService {
   }
 
   // Counted up when the answer has to hold something more.
-  static String _detailsKey(int id) => 'al:details2:$id';
+  static String _detailsKey(int id) => 'al:details3:$id';
 
   /// Gets every title of a library ready with as few requests as possible.
   ///
@@ -85,7 +85,7 @@ class MangaService {
         media(search: $search, type: MANGA) {
           id
           title { romaji english }
-          coverImage { large color }
+          coverImage { extraLarge color }
           volumes
         }
       }
@@ -95,7 +95,7 @@ class MangaService {
   static const _detailsFields = '''
         id
         title { romaji english }
-        coverImage { large color }
+        coverImage { extraLarge color }
         bannerImage
         description(asHtml: false)
         status
@@ -192,7 +192,7 @@ class MangaService {
         media(type: MANGA, sort: $sort) {
           id
           title { romaji english }
-          coverImage { large color }
+          coverImage { extraLarge color }
           volumes
         }
       }

@@ -17,7 +17,7 @@ ImageProvider _fromNetwork(String url) => CachedNetworkImageProvider(url);
 /// Large enough for a shelf, small enough to keep a whole library in memory.
 const _shelfHeight = 480;
 
-/// For the one book taken off it.
+/// For the one book taken off it, or a picture spread over several.
 const _pulledHeight = 900;
 
 ImageProvider _sized(String url, [int height = _shelfHeight]) =>
@@ -108,9 +108,12 @@ class CoverBuilder extends StatefulWidget {
 
   /// Whether the colours are wanted as well.
   final bool withColors;
+
+  /// In full size, when it is spread wider than a book.
+  final bool large;
   final Widget Function(BuildContext context, ui.Image? image, SpineColors? colors) builder;
 
-  const CoverBuilder({super.key, required this.url, this.withColors = true, required this.builder});
+  const CoverBuilder({super.key, required this.url, this.withColors = true, this.large = false, required this.builder});
 
   @override
   State<CoverBuilder> createState() => _CoverBuilderState();
@@ -149,7 +152,7 @@ class _CoverBuilderState extends State<CoverBuilder> {
   void _resolve() {
     final url = widget.url;
     _colors = CoverColors.of(url);
-    final stream = url == null ? null : _sized(url).resolve(createLocalImageConfiguration(context));
+    final stream = url == null ? null : _sized(url, widget.large ? _pulledHeight : _shelfHeight).resolve(createLocalImageConfiguration(context));
     if (stream?.key == _stream?.key) return;
     _stream?.removeListener(_listener);
     _stream = stream?..addListener(_listener);

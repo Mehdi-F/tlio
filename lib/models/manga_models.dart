@@ -24,7 +24,7 @@ class MangaSearchResult {
     return MangaSearchResult(
       id: json['id'] as int,
       title: (title['english'] as String?) ?? (title['romaji'] as String?) ?? 'Sans titre',
-      coverUrl: cover?['large'] as String?,
+      coverUrl: cover?['extraLarge'] as String?,
       volumes: json['volumes'] as int?,
       color: cover?['color'] as String?,
     );
@@ -73,7 +73,7 @@ class MangaDetails {
     return MangaDetails(
       id: json['id'] as int,
       title: (title['english'] as String?) ?? (title['romaji'] as String?) ?? 'Sans titre',
-      coverUrl: cover?['large'] as String?,
+      coverUrl: cover?['extraLarge'] as String?,
       description: stripHtml((json['description'] as String?) ?? ''),
       volumes: json['volumes'] as int?,
       chapters: json['chapters'] as int?,

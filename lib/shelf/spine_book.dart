@@ -166,6 +166,9 @@ class VolumeSpine extends StatelessWidget {
   Widget build(BuildContext context) {
     final wall = context.colorBackground;
     final place = pictureSlot(number, shown);
+    // The same choice for all of them, hence the first one's row.
+    final row = pictureSlot(1, shown).count * size.width / (size.height - VolumePainter.label);
+    final banner = info.bannerUrl, cover = info.coverUrl;
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -184,8 +187,9 @@ class VolumeSpine extends StatelessWidget {
           ),
           child: RepaintBoundary(
             child: CoverBuilder(
-              url: info.bannerUrl ?? info.coverUrl,
+              url: banner == null || (cover != null && coverFits(row)) ? cover : banner,
               withColors: false,
+              large: true,
               builder: (context, image, _) => CustomPaint(
                 size: size,
                 painter: VolumePainter(

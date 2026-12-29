@@ -59,6 +59,16 @@ int volumesShown(Set<int> read, int? total, {bool ongoing = false}) {
   return (index: 0, count: 1); // not reached: the parts add up to [all]
 }
 
+/// Whether a row of volumes [ratio] times wider than high shows more of the
+/// series' cover than of its wide picture. Both are cropped to fill the row:
+/// three volumes cut a banner down to one eye, twelve leave a strip of the
+/// cover. The figures are the usual proportions of AniList's pictures.
+bool coverFits(double ratio) {
+  const cover = .7, banner = 4.75;
+  double visible(double picture) => math.min(ratio / picture, picture / ratio);
+  return visible(cover) > visible(banner);
+}
+
 String volumesText(BuildContext context, int read, int? total, {bool ongoing = false}) => total == null
     ? context.trCount('manga.volumesOnly', read)
     : context
