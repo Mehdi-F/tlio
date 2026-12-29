@@ -9,8 +9,12 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // The only place with the Google accounts that can use Tlio, in lowercase.
+    // Google checks who owns an address, Gmail or not. email_verified would
+    // not do: Firebase only trusts Google with it for Gmail addresses.
     function reader() {
-      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email in [
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email in [
         'camille@example.com',
         'alex@example.com',
         'dominique@example.com'

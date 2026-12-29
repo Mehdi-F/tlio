@@ -45,7 +45,8 @@ npm test
 ## Adding somebody
 
 1. Add the address of their Google account to the list in the rules, in lowercase,
-   and publish.
+   and publish. It doesn't have to be a Gmail one, but it has to be the account's
+   main address: the one the phone shows when choosing an account.
 2. Send them the site's address, or the APK.
 
 They can sign in without step 1, but see nothing and save nothing. To take somebody

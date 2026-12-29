@@ -7,7 +7,9 @@ import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, se
 
 let env;
 const people = { ana: 'camille@example.com', bo: 'alex@example.com', cy: 'dominique@example.com', eve: 'eve@example.com' };
-const as = (uid) => env.authenticatedContext(uid, { email: people[uid], email_verified: true }).firestore();
+const signedIn = (uid, email, provider) =>
+  env.authenticatedContext(uid, { email, email_verified: false, firebase: { sign_in_provider: provider } }).firestore();
+const as = (uid) => signedIn(uid, people[uid], 'google.com');
 const nobody = () => env.unauthenticatedContext().firestore();
 const library = (db, uid) => getDocs(collection(db, 'users', uid, 'library'));
 const follow = (from, to, accepted) => ({ from, to, accepted, at: serverTimestamp() });
@@ -43,8 +45,7 @@ test('strangers see nothing', async () => {
   }
   await assertFails(setDoc(doc(as('eve'), 'users/eve'), { displayName: 'Eve' }));
   // Somebody claiming an address that isn't theirs.
-  const claimed = env.authenticatedContext('eve', { email: people.bo, email_verified: false }).firestore();
-  await assertFails(library(claimed, 'cy'));
+  await assertFails(library(signedIn('eve', people.bo, 'password'), 'cy'));
   await assertFails(setDoc(pair(as('eve'), 'eve', 'bo'), follow('eve', 'bo', true)));
 });
 
