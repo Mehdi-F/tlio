@@ -107,9 +107,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> with SingleTickerPr
     final read = pages.clamp(0, total ?? 1 << 30);
     _pageController.text = '$read';
     if (read == before) return;
-    final current = ensureAdded();
-    setState(() => item = current.copyWith(pagesRead: read, lastActivityAt: DateTime.now()));
-    save(library.updateBookProgress(uid: uid, docId: current.docId, pagesRead: read));
+    final current = ensureAdded(), now = DateTime.now();
+    final finishedAt = total != null && read >= total ? now : null;
+    setState(() => item = current.copyWith(pagesRead: read, lastActivityAt: now, finishedAt: () => finishedAt));
+    save(library.updateBookProgress(uid: uid, docId: current.docId, pagesRead: read, finishedAt: finishedAt));
     // Only on the step that crosses the last page.
     if (total != null && before < total && read >= total) {
       _celebrator.play(context, label: context.tr('celebrate.readCompleted'), coverUrl: _details?.thumbnailUrl);

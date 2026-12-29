@@ -72,6 +72,24 @@ class CoverColors {
     });
   }
 
+  /// The cover at [url] and its colours, for drawing outside of a widget. The
+  /// picture is the caller's to dispose of. Null when it can't be loaded.
+  static Future<ui.Image?> load(String url, {bool large = false}) async {
+    final stream = _sized(url, large ? _pulledHeight : _shelfHeight).resolve(ImageConfiguration.empty);
+    final done = Completer<ui.Image?>();
+    final listener = ImageStreamListener((info, _) {
+      if (!done.isCompleted) done.complete(info.image.clone());
+      info.dispose();
+    }, onError: (_, _) {
+      if (!done.isCompleted) done.complete(null);
+    });
+    stream.addListener(listener);
+    final image = await done.future;
+    stream.removeListener(listener);
+    if (image != null && !_known.containsKey(url)) await _read(url, image);
+    return image;
+  }
+
   static Future<SpineColors?> _read(String url, ui.Image image) async {
     const w = SpineColors.sampleWidth, h = SpineColors.sampleHeight;
     final recorder = ui.PictureRecorder();

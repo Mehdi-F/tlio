@@ -12,6 +12,7 @@ class LibraryItem {
   final DateTime? lastActivityAt;
   final int? pagesRead; // book only
   final int? pagesTotal; // book only
+  final DateTime? finishedAt; // book only, and only for those finished since 2.1
   final int? volumesRead; // comic/manga only
   final int? volumesTotal; // comic/manga only
   final int? volumesOwn; // manga only: the number the reader gave, for their edition
@@ -30,6 +31,7 @@ class LibraryItem {
     this.lastActivityAt,
     this.pagesRead,
     this.pagesTotal,
+    this.finishedAt,
     this.volumesRead,
     this.volumesTotal,
     this.volumesOwn,
@@ -44,6 +46,7 @@ class LibraryItem {
     DateTime? lastActivityAt,
     int? pagesRead,
     int? pagesTotal,
+    DateTime? Function()? finishedAt,
     int? volumesRead,
     Map<String, DateTime>? volumeReadAt,
     int? Function()? volumesOwn,
@@ -60,6 +63,7 @@ class LibraryItem {
         lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         pagesRead: pagesRead ?? this.pagesRead,
         pagesTotal: pagesTotal ?? this.pagesTotal,
+        finishedAt: finishedAt == null ? this.finishedAt : finishedAt(),
         volumesRead: volumesRead ?? this.volumesRead,
         volumesTotal: volumesTotal,
         volumesOwn: volumesOwn == null ? this.volumesOwn : volumesOwn(),
@@ -83,6 +87,7 @@ class LibraryItem {
         lastActivityAt: tryParseDateTime(map['lastActivityAt']),
         pagesRead: (map['pagesRead'] as num?)?.toInt(),
         pagesTotal: (map['pagesTotal'] as num?)?.toInt(),
+        finishedAt: tryParseDateTime(map['finishedAt']),
         volumesRead: (map['volumesRead'] as num?)?.toInt(),
         volumesTotal: (map['volumesTotal'] as num?)?.toInt(),
         volumesOwn: (map['volumesOwn'] as num?)?.toInt(),
@@ -108,6 +113,7 @@ class LibraryItem {
         'lastActivityAt': lastActivityAt?.toIso8601String(),
         'pagesRead': pagesRead,
         'pagesTotal': pagesTotal,
+        'finishedAt': ?finishedAt?.toIso8601String(),
         'volumesRead': volumesRead,
         'volumesTotal': volumesTotal,
         'volumesOwn': ?volumesOwn,

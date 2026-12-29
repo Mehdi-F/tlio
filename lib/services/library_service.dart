@@ -56,9 +56,16 @@ class LibraryService {
   Future<void> put({required String uid, required LibraryItem item}) =>
       _libraryRef(uid).doc(item.docId).set(item.toMap());
 
-  Future<void> updateBookProgress({required String uid, required String docId, required int pagesRead}) {
+  /// [finishedAt] is when the last page was read, or null if it hasn't been.
+  Future<void> updateBookProgress({
+    required String uid,
+    required String docId,
+    required int pagesRead,
+    required DateTime? finishedAt,
+  }) {
     return _libraryRef(uid).doc(docId).update({
       'pagesRead': pagesRead,
+      'finishedAt': finishedAt?.toIso8601String() ?? FieldValue.delete(),
       'lastActivityAt': DateTime.now().toIso8601String(),
     });
   }

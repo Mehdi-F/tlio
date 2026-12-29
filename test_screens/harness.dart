@@ -29,6 +29,7 @@ import 'package:tlio/services/manga_service.dart';
 import 'package:tlio/shelf/cover.dart';
 import 'package:tlio/shelf/launch_intro.dart';
 import 'package:tlio/shelf/spine_colors.dart';
+import 'package:tlio/sound/sound_output.dart';
 import 'package:tlio/theme/app_theme.dart';
 
 class _FakeUser implements User {
@@ -134,8 +135,14 @@ class FakeLibraryService implements LibraryService {
       _write([...items.where((i) => i.docId != item.docId), item]);
 
   @override
-  Future<void> updateBookProgress({required String uid, required String docId, required int pagesRead}) =>
-      _edit(docId, (i) => i.copyWith(pagesRead: pagesRead, lastActivityAt: DateTime.now()));
+  Future<void> updateBookProgress({
+    required String uid,
+    required String docId,
+    required int pagesRead,
+    required DateTime? finishedAt,
+  }) =>
+      _edit(docId,
+          (i) => i.copyWith(pagesRead: pagesRead, lastActivityAt: DateTime.now(), finishedAt: () => finishedAt));
 
   @override
   Future<void> setPagesTotal({required String uid, required String docId, required int pagesTotal}) =>
@@ -428,6 +435,55 @@ LibraryItem series(int id, {int read = 0}) => LibraryItem(
       volumeReadAt: {for (var v = 1; v <= read; v++) '$v': DateTime.now().subtract(Duration(days: 30 - v))},
       lastActivityAt: read == 0 ? null : DateTime.now().subtract(const Duration(days: 2)),
     );
+
+/// A whole year of reading, for the recap: nothing in November.
+List<LibraryItem> yearOfReading(int year) => [
+      for (final (month, id) in const [
+        (1, 'le-tour-du-monde-en-80-jours'), (1, 'alice-au-pays-des-merveilles'), (2, 'frankenstein'), //
+        (3, 'l-ile-au-tresor'), (3, 'carmilla'), (4, 'orgueil-et-prejuges'), (5, 'le-fantome-de-lopera'),
+        (6, 'la-machine-a-explorer-le-temps'), (6, 'peter-pan'), (7, 'les-miserables'),
+        (8, 'arsene-lupin-gentleman-cambrioleur'), (8, 'le-chien-des-baskerville'),
+        (8, 'le-mystere-de-la-chambre-jaune'), (9, 'au-bonheur-des-dames'), (10, 'le-rouge-et-le-noir'),
+        (10, 'dracula'), (12, 'cyrano-de-bergerac'), (12, 'le-horla'),
+      ])
+        book(id, pagesRead: sampleBooks[id]!.$3).copyWith(finishedAt: () => DateTime(year, month, 12)),
+      for (final (id, months) in const [
+        (11, [2, 2, 2, 4, 4, 8, 8, 8, 8, 8, 12, 12]),
+        (12, [3, 3, 6, 6, 6]),
+        (13, [5, 5, 9, 9, 9, 10, 10, 10, 10]),
+      ])
+        series(id).copyWith(
+          volumesRead: months.length,
+          volumeReadAt: {for (final (i, month) in months.indexed) '${i + 1}': DateTime(year, month, 20)},
+        ),
+    ];
+
+/// Notes what it is asked to play, and stays quiet.
+class SilentDeck implements SoundDeck {
+  static final all = <SilentDeck>[];
+
+  SilentDeck() {
+    all.add(this);
+  }
+
+  /// Bytes loaded.
+  int loaded = 0;
+  bool playing = false;
+  double from = 0;
+
+  @override
+  Future<void> load(Uint8List wav) async => loaded = wav.length;
+  @override
+  Future<void> play({double from = 0}) async {
+    playing = true;
+    this.from = from;
+  }
+
+  @override
+  Future<void> pause() async => playing = false;
+  @override
+  Future<void> dispose() async => playing = false;
+}
 
 void _mockConnectivity() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

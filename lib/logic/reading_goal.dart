@@ -1,4 +1,5 @@
 import '../models/library_item.dart';
+import 'progress.dart';
 
 /// Progress toward a yearly reading goal: every book or BD finished that
 /// year, plus every manga volume read that year. One manga volume counts as
@@ -6,8 +7,8 @@ import '../models/library_item.dart';
 /// manga, so a goal of 24 means the same thing whatever the mix.
 ///
 /// Dating follows [computeYearRecap] so the goal and the recap never
-/// disagree: a book counts in the year of its last activity, while manga
-/// volumes use their exact per-volume read dates.
+/// disagree: a book counts in the year it was finished ([finishedOn]), a
+/// manga volume in the one it was read.
 ///
 /// [isFinished] decides whether a book or BD is complete; callers pass their
 /// own because the page total may only be known from a live lookup.
@@ -20,7 +21,7 @@ int readingGoalProgress({
   for (final item in items) {
     if (item.type == 'manga') {
       count += item.volumeReadAt.values.where((d) => d.year == year).length;
-    } else if ((item.lastActivityAt ?? item.addedAt).year == year && isFinished(item)) {
+    } else if (finishedOn(item).year == year && isFinished(item)) {
       count++;
     }
   }

@@ -66,6 +66,10 @@ bool isFinished(LibraryItem item, TitleInfo? info) {
   return total != null && total > 0 && readCount(item) >= total;
 }
 
+/// The day a finished book was finished. The app only records it since version
+/// 2.1: before, the last change made to the book has to do.
+DateTime finishedOn(LibraryItem item) => item.finishedAt ?? item.lastActivityAt ?? item.addedAt;
+
 bool isComic(LibraryItem item, TitleInfo? info) =>
     item.type == 'comic' || (item.type == 'book' && (info?.isComic ?? false));
 

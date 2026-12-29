@@ -100,21 +100,27 @@ class TitlesProvider extends ChangeNotifier {
   Future<TitleInfo> _lookUp(LibraryItem item) async {
     if (item.type == 'manga') {
       final details = await _manga.getDetails(int.parse(item.sourceId));
-      final asking = (_manga.volumesOut(details), _manga.volumeCovers(details)).wait;
-      var late = false;
-      final known = await asking.timeout(_briefly, onTimeout: () {
-        late = true;
-        return (null, const <int, String>{});
-      });
+      int? total;
+      var covers = const <int, String>{}, late = false;
       // Nobody waits long for the volumes: they join the shelf when they come.
-      if (late) {
-        unawaited(asking.then((known) {
-          if (!_infos.containsKey(item.docId)) return;
-          _infos[item.docId] = details.info.withVolumes(known.$1, known.$2);
-          if (_ready) _flush ??= Timer(const Duration(milliseconds: 120), _notify);
-        }));
+      void join() {
+        if (!late || !_infos.containsKey(item.docId)) return;
+        _infos[item.docId] = details.info.withVolumes(total, covers);
+        if (_ready) _flush ??= Timer(const Duration(milliseconds: 120), _notify);
       }
-      return details.info.withVolumes(known.$1, known.$2);
+
+      await Future.wait([
+        _manga.volumesOut(details).then((n) {
+          total = n;
+          join();
+        }),
+        _manga.volumeCovers(details).then((urls) {
+          covers = urls;
+          join();
+        }),
+      ]).timeout(_briefly, onTimeout: () => const []);
+      late = true;
+      return details.info.withVolumes(total, covers);
     }
     final d = await _books.getDetails(item.sourceId);
     return d.info;

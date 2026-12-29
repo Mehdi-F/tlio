@@ -3,9 +3,17 @@
 // not part of the regular `flutter test` run.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tlio/logic/year_recap.dart';
 import 'package:tlio/models/library_item.dart';
+import 'package:tlio/recap/recap_film.dart';
+import 'package:tlio/recap/recap_story.dart';
+import 'package:tlio/recap/recap_words.dart';
+import 'package:tlio/services/book_service.dart';
+import 'package:tlio/services/manga_service.dart';
 import 'package:tlio/shelf/launch_intro.dart';
+import 'package:tlio/sound/sound_output.dart';
 
 import 'harness.dart';
 
@@ -203,4 +211,51 @@ void main() {
       await close(tester);
     });
   }
+
+  // Several instants of each scene, on a phone with bars at the top and the
+  // bottom.
+  testWidgets('the film of the year', (tester) async {
+    SoundDeck.create = SilentDeck.new;
+    SharedPreferences.setMockInitialValues({});
+    tester.view
+      ..physicalSize = const Size(384 * 2, 832 * 2)
+      ..devicePixelRatio = 2
+      ..padding = const FakeViewPadding(top: 64, bottom: 60);
+    addTearDown(tester.view.reset);
+    final catalogue = FakeCatalogue.sample();
+    await tester.pumpWidget(sampleApp(library: FakeLibraryService(const []), catalogue: catalogue));
+    await settle(tester);
+    final context = tester.element(find.byType(Scaffold).first);
+    final words = RecapWords(context, 2026), navigator = Navigator.of(context);
+    final books = context.read<BookService>(), manga = context.read<MangaService>();
+    final scenes = await tester.runAsync(() async {
+      final recap = await computeYearRecap(
+          items: yearOfReading(2026), bookService: books, mangaService: manga, year: 2026, goal: 40);
+      return scenesOf(await RecapStory.prepare(recap, words: words, reader: 'Camille'));
+    });
+    navigator.push<void>(MaterialPageRoute(builder: (_) => RecapFilm(scenes: scenes!, onClose: () {})));
+    await settle(tester, 6);
+    final film = tester.state<RecapFilmState>(find.byType(RecapFilm));
+    const instants = [
+      [1.6, 3.95, 7.0], [2.6, 5.2, 12.0], [2.0, 6.8, 8.2, 11.5], [1.0, 2.8, 7.5], //
+      [.8, 3.9, 9.5], [.5, 2.4, 6.35, 14.0], [6.0],
+    ];
+    for (final (scene, times) in instants.indexed) {
+      for (final (i, t) in times.indexed) {
+        film.showAt(scene, t);
+        await tester.pump();
+        await shot(tester, 'r-$scene-$i');
+      }
+    }
+    // What it takes to draw a frame, here and now.
+    for (final (i, scene) in scenes!.indexed) {
+      final watch = Stopwatch()..start();
+      for (var k = 0; k < 60; k++) {
+        film.showAt(i, scene.duration * k / 60);
+        await tester.pump();
+      }
+      debugPrint('FRAME scene $i: ${(watch.elapsedMicroseconds / 60000).toStringAsFixed(1)} ms');
+    }
+    await close(tester);
+  });
 }
