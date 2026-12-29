@@ -1,11 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// TLIO is locked to exactly two people (see firestore.rules), so there's
-/// no add/remove-friend flow to build — "my friend" is just whichever of
-/// the two allowed emails isn't mine. Each user's profile doc gets
-/// upserted on login (displayName/email/photoUrl), readable by either
-/// allowed email; findOtherUser scans the (at most two-doc) users
-/// collection for the one that isn't me.
+import '../models/reader.dart';
+
+/// What readers know of each other: profiles, and who follows whom.
+///
+/// Who may see what is enforced by the Firestore rules
+/// (firestore.rules.example); the app only shows it.
 class LinkService {
   final FirebaseFirestore _firestore;
 
@@ -13,11 +13,16 @@ class LinkService {
 
   DocumentReference<Map<String, dynamic>> _userDoc(String uid) => _firestore.collection('users').doc(uid);
 
-  Future<void> ensureProfile({required String uid, String? displayName, String? email, String? photoUrl}) {
+  /// One document per pair, named after both so that the rules can look it up.
+  DocumentReference<Map<String, dynamic>> _followDoc(String from, String to) =>
+      _firestore.collection('follows').doc('${from}_$to');
+
+  Future<void> ensureProfile({required String uid, String? displayName, String? photoUrl}) {
     return _userDoc(uid).set({
-      if (displayName != null) 'displayName': displayName,
-      if (email != null) 'email': email.toLowerCase(),
-      if (photoUrl != null) 'photoUrl': photoUrl,
+      'displayName': ?displayName,
+      'photoUrl': ?photoUrl,
+      // Written by earlier versions. Other readers have no use for it.
+      'email': FieldValue.delete(),
     }, SetOptions(merge: true));
   }
 
@@ -44,16 +49,49 @@ class LinkService {
     }, SetOptions(merge: true));
   }
 
-  /// Returns the other allowed user's {uid, displayName, email, photoUrl},
-  /// or null if they haven't opened the app yet.
-  Future<Map<String, dynamic>?> findOtherUser(String myEmail) async {
-    final snapshot = await _firestore.collection('users').get();
-    for (final doc in snapshot.docs) {
-      final email = doc.data()['email'] as String?;
-      if (email != null && email.toLowerCase() != myEmail.trim().toLowerCase()) {
-        return {...doc.data(), 'uid': doc.id};
+  /// Everybody who has opened the app, oneself included.
+  Stream<List<Reader>> watchReaders() => _firestore
+      .collection('users')
+      .snapshots()
+      .map((snapshot) => [for (final doc in snapshot.docs) Reader.fromMap(doc.id, doc.data())]);
+
+  /// Those [uid] follows or has asked to follow.
+  Stream<Map<String, FollowState>> watchFollowing(String uid) => _watchFollows(mine: 'from', theirs: 'to', uid: uid);
+
+  /// Those who follow [uid] or have asked to.
+  Stream<Map<String, FollowState>> watchFollowers(String uid) => _watchFollows(mine: 'to', theirs: 'from', uid: uid);
+
+  Stream<Map<String, FollowState>> _watchFollows({required String mine, required String theirs, required String uid}) =>
+      _firestore.collection('follows').where(mine, isEqualTo: uid).snapshots().map((snapshot) => {
+            for (final doc in snapshot.docs)
+              doc.data()[theirs] as String:
+                  doc.data()['accepted'] == true ? FollowState.following : FollowState.asked,
+          });
+
+  /// Follows a public profile, or asks a private one.
+  Future<void> follow({required String from, required Reader to}) => _followDoc(from, to.uid).set({
+        'from': from,
+        'to': to.uid,
+        'accepted': !to.isPrivate,
+        'at': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> accept({required String from, required String to}) =>
+      _followDoc(from, to).update({'accepted': true});
+
+  /// Stops following, withdraws a request, turns one down or removes a
+  /// follower: in each case nothing is left.
+  Future<void> unfollow({required String from, required String to}) => _followDoc(from, to).delete();
+
+  /// [waiting] are those whose request has had no answer. Nobody has to ask a
+  /// public profile, so opening it accepts them.
+  Future<void> setPrivate({required String uid, required bool private, Iterable<String> waiting = const []}) {
+    final batch = _firestore.batch()..set(_userDoc(uid), {'private': private}, SetOptions(merge: true));
+    if (!private) {
+      for (final from in waiting) {
+        batch.update(_followDoc(from, uid), {'accepted': true});
       }
     }
-    return null;
+    return batch.commit();
   }
 }

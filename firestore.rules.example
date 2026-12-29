@@ -1,0 +1,69 @@
+rules_version = '2';
+
+// Copy this file to firestore.rules, which git ignores, and put the real
+// addresses in it. Then publish it: `firebase deploy --only firestore:rules`,
+// or by pasting it in the Firebase console (Firestore Database, Rules).
+//
+// tool/rules_check tests these rules at each push.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The only place with the Google accounts that can use Tlio, in lowercase.
+    function reader() {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email in [
+        'camille@example.com',
+        'alex@example.com',
+        'dominique@example.com'
+      ];
+    }
+
+    function me(uid) {
+      return reader() && request.auth.uid == uid;
+    }
+
+    function isPrivate(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('private', false);
+    }
+
+    // Whether the person asking was accepted by this one.
+    function follows(uid) {
+      let follow = /databases/$(database)/documents/follows/$(request.auth.uid + '_' + uid);
+      return exists(follow) && get(follow).data.accepted == true;
+    }
+
+    // Name, photo, yearly goals, and whether the profile is private.
+    match /users/{uid} {
+      allow read: if reader();
+      allow create, update: if me(uid);
+
+      match /library/{title} {
+        allow read: if me(uid) || (reader() && (!isPrivate(uid) || follows(uid)));
+        allow write: if me(uid);
+      }
+    }
+
+    // {from}_{to}: somebody follows somebody, or has asked to.
+    match /follows/{pair} {
+      allow read: if reader()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+
+      // A private profile can only be asked.
+      allow create: if reader()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'accepted', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && pair == request.resource.data.from + '_' + request.resource.data.to
+        && (request.resource.data.accepted == false
+          || (request.resource.data.accepted == true && !isPrivate(request.resource.data.to)));
+
+      // Only the one being followed says yes.
+      allow update: if reader()
+        && resource.data.to == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted'])
+        && request.resource.data.accepted == true;
+
+      allow delete: if reader()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+  }
+}

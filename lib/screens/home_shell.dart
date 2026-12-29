@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
+import '../providers/readers_provider.dart';
 import '../providers/settings_provider.dart';
 import '../shelf/shelf.dart';
 import '../widgets/offline_banner.dart';
@@ -50,6 +51,8 @@ class _HomeShellState extends State<HomeShell> {
           context.tr('nav.profile'),
         ],
         selected: _index,
+        // Somebody is waiting for an answer.
+        marked: {if (context.select((ReadersProvider r) => r.requests.isNotEmpty)) 3},
         onSelected: (i) => setState(() {
           if (i != _index) _visits[i]++;
           _index = i;

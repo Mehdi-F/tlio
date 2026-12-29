@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../l10n/localization_context.dart';
 import '../providers/auth_provider.dart';
+import '../providers/readers_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/book_service.dart';
 import '../services/manga_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/follow_button.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -26,6 +28,9 @@ class SettingsScreen extends StatelessWidget {
           ]),
           _buildSection(context, context.tr('settings.general'), [
             _buildLanguageOption(context),
+          ]),
+          _buildSection(context, context.tr('settings.privacy'), [
+            _buildPrivacyTile(context),
           ]),
           _buildSection(context, context.tr('settings.data'), [
             _buildCacheTile(context),
@@ -136,6 +141,17 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPrivacyTile(BuildContext context) {
+    final readers = context.watch<ReadersProvider>(), isPrivate = readers.me?.isPrivate;
+    return SwitchListTile(
+      title: Text(context.tr('settings.private'), style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(context.tr(isPrivate == true ? 'settings.privateOn' : 'settings.privateOff')),
+      value: isPrivate ?? false,
+      // Not before it is known which way it is.
+      onChanged: isPrivate == null ? null : (value) => saveFollow(context, readers.setPrivate(value)),
     );
   }
 

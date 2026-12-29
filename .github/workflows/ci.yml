@@ -16,6 +16,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Who may see and change what, on Firebase's emulator.
+  rules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tool/rules_check
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - run: npm test
+
   check:
     runs-on: ubuntu-latest
     steps:

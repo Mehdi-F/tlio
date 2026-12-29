@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tlio/logic/year_recap.dart';
 import 'package:tlio/models/library_item.dart';
+import 'package:tlio/models/reader.dart';
 import 'package:tlio/recap/recap_film.dart';
 import 'package:tlio/recap/recap_story.dart';
 import 'package:tlio/recap/recap_words.dart';
@@ -38,6 +39,8 @@ List<LibraryItem> _library() => [
       series(14, read: 0),
     ];
 
+const _others = ['alex', 'dominique', 'sacha', 'charlie'];
+
 void main() {
   setUpAll(() async {
     await loadTestFonts();
@@ -55,16 +58,22 @@ void main() {
   Future<void> shot(WidgetTester tester, String name) async =>
       expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/$name.png'));
 
-  Future<void> start(WidgetTester tester, {required bool dark, double height = 800, bool intro = false}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    required bool dark,
+    double height = 800,
+    bool intro = false,
+    FakeLinkService? links,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = Size(390 * 1.6, height * 1.6);
     tester.view.devicePixelRatio = 1.6;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(sampleApp(
-      library: FakeLibraryService(_library()),
+      library: FakeLibraryService(_library(), ofOthers: {for (final uid in _others) uid: _library()}),
       catalogue: FakeCatalogue.sample(),
       dark: dark,
-      goal: 24,
+      links: links ?? FakeLinkService(goal: 24),
       intro: intro,
     ));
   }
@@ -170,6 +179,33 @@ void main() {
         }
         await load(tester, 3);
       }
+      await close(tester);
+    });
+
+    testWidgets('readers, $suffix', (tester) async {
+      final links = FakeLinkService(goal: 24, others: const [
+        Reader(uid: 'alex', name: 'Alex'),
+        Reader(uid: 'dominique', name: 'Dominique', isPrivate: true),
+        Reader(uid: 'sacha', name: 'Sacha', isPrivate: true),
+        Reader(uid: 'charlie', name: 'Charlie'),
+      ]);
+      links.follows.addAll({
+        ('u1', 'alex'): true, ('u1', 'sacha'): false, ('alex', 'u1'): true, ('dominique', 'u1'): false, //
+      });
+      await links.setPrivate(uid: 'u1', private: true);
+      await start(tester, dark: dark, height: 1150, links: links);
+      await load(tester, 10);
+      await tester.tap(find.text('Profil'));
+      await load(tester);
+      await shot(tester, '16-profil-$suffix');
+      await tester.ensureVisible(find.text('Amis'));
+      await load(tester, 2);
+      await tester.tap(find.text('Amis'));
+      await load(tester);
+      await shot(tester, '17-amis-$suffix');
+      await tester.tap(find.text('Sa bibliothèque').first);
+      await load(tester);
+      await shot(tester, '18-lecteur-$suffix');
       await close(tester);
     });
 

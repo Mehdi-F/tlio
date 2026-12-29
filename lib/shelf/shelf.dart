@@ -289,7 +289,16 @@ class ShelfTabs extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
 
-  const ShelfTabs({super.key, required this.labels, required this.selected, required this.onSelected});
+  /// Tabs with something waiting in them.
+  final Set<int> marked;
+
+  const ShelfTabs({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+    this.marked = const {},
+  });
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -324,12 +333,18 @@ class ShelfTabs extends StatelessWidget {
                               ),
                               child: MediaQuery.withClampedTextScaling(
                                 maxScaleFactor: 1.2,
-                                child: Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: displayStyle(
-                                    17,
-                                    color: i == selected ? context.colorOnAccent : context.colorTextSecondary,
+                                child: Badge(
+                                  isLabelVisible: marked.contains(i),
+                                  smallSize: 9,
+                                  offset: const Offset(9, -3),
+                                  backgroundColor: i == selected ? context.colorOnAccent : context.colorAccent,
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    style: displayStyle(
+                                      17,
+                                      color: i == selected ? context.colorOnAccent : context.colorTextSecondary,
+                                    ),
                                   ),
                                 ),
                               ),

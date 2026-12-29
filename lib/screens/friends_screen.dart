@@ -1,14 +1,13 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/constants.dart';
 import '../l10n/localization_context.dart';
 import '../logic/progress.dart';
 import '../models/library_item.dart';
-import '../providers/auth_provider.dart';
+import '../models/reader.dart';
+import '../providers/readers_provider.dart';
 import '../services/book_service.dart';
 import '../services/library_service.dart';
-import '../services/link_service.dart';
 import '../services/manga_service.dart';
 import '../shelf/pulled_book.dart';
 import '../shelf/shelf.dart';
@@ -16,158 +15,272 @@ import '../shelf/spine_book.dart';
 import '../theme/app_theme.dart';
 import '../utils/concurrency.dart';
 import '../widgets/app_page_route.dart';
+import '../widgets/follow_button.dart';
 import '../widgets/skeletons.dart';
 import 'friend_comparison_screen.dart';
 
-/// TLIO is locked to exactly two people, so there's no add-by-email flow
-/// to build — this list has at most one row: whoever the other allowed
-/// user is (via LinkService.findOtherUser).
-class FriendsScreen extends StatefulWidget {
+/// The other readers: their requests, their libraries, and who follows whom.
+class FriendsScreen extends StatelessWidget {
   const FriendsScreen({super.key});
 
   @override
-  State<FriendsScreen> createState() => _FriendsScreenState();
-}
-
-class _FriendsScreenState extends State<FriendsScreen> {
-  bool _loading = true;
-  Map<String, dynamic>? _friend;
-  int _pagesRead = 0;
-  int _volumesRead = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final myEmail = context.read<AuthProvider>().user?.email ?? '';
-    final library = context.read<LibraryService>();
-    final friend = await context.read<LinkService>().findOtherUser(myEmail);
-    var pagesRead = 0;
-    var volumesRead = 0;
-    if (friend != null) {
-      try {
-        final items = await library.watchLibrary(friend['uid'] as String).first;
-        pagesRead = items.where((i) => i.type != 'manga').fold<int>(0, (s, i) => s + (i.pagesRead ?? 0));
-        volumesRead = items.where((i) => i.type == 'manga').fold<int>(0, (s, i) => s + (i.volumesRead ?? 0));
-      } catch (_) {}
-    }
-    if (mounted) {
-      setState(() {
-        _friend = friend;
-        _pagesRead = pagesRead;
-        _volumesRead = volumesRead;
-        _loading = false;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final readers = context.watch<ReadersProvider>();
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('friends.title'))),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
-            ? const MediaListSkeleton()
-            : _friend == null
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Column(
-                          children: [
-                            Icon(Icons.people_outline, size: 48, color: context.colorTextSecondary),
-                            const SizedBox(height: 16),
-                            Text(
-                              context.tr('friends.placeholder'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: context.colorTextSecondary, fontSize: 15),
-                            ),
-                          ],
+      body: !readers.isLoaded
+          ? const MediaListSkeleton()
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              children: [
+                if (readers.others.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(Icons.people_outline, size: 48, color: context.colorTextSecondary),
+                        const SizedBox(height: 16),
+                        Text(
+                          context.tr('friends.nobody'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: context.colorTextSecondary, fontSize: 15),
                         ),
-                      ),
-                    ],
-                  )
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    children: [_FriendCard(friend: _friend!, pagesRead: _pagesRead, volumesRead: _volumesRead)],
+                      ],
+                    ),
                   ),
-      ),
+                if (readers.requests.isNotEmpty) ...[
+                  _heading(context, 'friends.requests'),
+                  for (final r in readers.requests) _Request(key: ValueKey('request ${r.uid}'), reader: r),
+                ],
+                if (readers.others.isNotEmpty) ...[
+                  _heading(context, 'friends.readers'),
+                  for (final r in readers.others) _ReaderCard(key: ValueKey(r.uid), reader: r),
+                ],
+                if (readers.followers.isNotEmpty) ...[
+                  _heading(context, 'friends.followers'),
+                  for (final r in readers.followers) _Follower(key: ValueKey('follower ${r.uid}'), reader: r),
+                ],
+              ],
+            ),
     );
   }
+
+  Widget _heading(BuildContext context, String key) => Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 10),
+        child: Text(context.tr(key), style: displayStyle(21)),
+      );
 }
 
-class _FriendCard extends StatelessWidget {
-  final Map<String, dynamic> friend;
-  final int pagesRead;
-  final int volumesRead;
+/// Asks to see one's library.
+class _Request extends StatelessWidget {
+  final Reader reader;
 
-  const _FriendCard({required this.friend, required this.pagesRead, required this.volumesRead});
+  const _Request({super.key, required this.reader});
 
   @override
   Widget build(BuildContext context) {
-    final displayName = friend['displayName'] as String? ?? friend['email'] as String? ?? '';
-    final photoUrl = friend['photoUrl'] as String?;
-    final uid = friend['uid'] as String;
-    return Container(
-      decoration: BoxDecoration(
-        color: context.colorSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.colorSurfaceVariant, width: 1),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+    final readers = context.read<ReadersProvider>();
+    return _Card(
+      children: [
+        Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: context.colorSurfaceVariant,
-                  backgroundImage: photoUrl != null ? CachedNetworkImageProvider(photoUrl) : null,
-                  child: photoUrl == null ? Icon(Icons.person, color: context.colorTextSecondary, size: 28) : null,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(displayName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Text('$pagesRead ${context.tr('profile.pagesRead')}', style: TextStyle(color: context.colorTextSecondary, fontSize: 12)),
-                          const SizedBox(width: 12),
-                          Text('$volumesRead ${context.tr('profile.volumesRead')}', style: TextStyle(color: context.colorTextSecondary, fontSize: 12)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                onPressed: () => Navigator.of(context).push(appRoute(
-                  builder: (_) => FriendProfileScreen(friendUid: uid, displayName: displayName, photoUrl: photoUrl),
-                )),
-                child: Text(context.tr('friends.viewProfile'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            ReaderAvatar(photoUrl: reader.photoUrl),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _NameAnd(
+                name: readerName(context, reader),
+                line: context.tr('friends.wantsToSee'),
               ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: () => saveFollow(context, readers.accept(reader)),
+                child: Text(context.tr('friends.accept')),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => saveFollow(context, readers.remove(reader)),
+                child: Text(context.tr('friends.refuse')),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
+}
+
+class _ReaderCard extends StatefulWidget {
+  final Reader reader;
+
+  const _ReaderCard({super.key, required this.reader});
+
+  @override
+  State<_ReaderCard> createState() => _ReaderCardState();
+}
+
+class _ReaderCardState extends State<_ReaderCard> {
+  /// Pages and volumes read, once known.
+  ({int pages, int volumes})? _read;
+  bool _asked = false;
+
+  Future<void> _count() async {
+    _asked = true;
+    try {
+      final items = await context.read<LibraryService>().watchLibrary(widget.reader.uid).first;
+      if (!mounted) return;
+      setState(() => _read = (
+            pages: items.where((i) => i.type != 'manga').fold(0, (n, i) => n + readCount(i)),
+            volumes: items.where((i) => i.type == 'manga').fold(0, (n, i) => n + readCount(i)),
+          ));
+    } catch (e) {
+      debugPrint('Library of a reader: $e');
+      _asked = false; // the next change may open it
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reader = widget.reader, readers = context.watch<ReadersProvider>();
+    final open = readers.canSee(reader), read = _read, name = readerName(context, reader);
+    if (open && !_asked) _count();
+    return _Card(
+      children: [
+        Row(
+          children: [
+            ReaderAvatar(photoUrl: reader.photoUrl, radius: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _NameAnd(
+                name: name,
+                locked: reader.isPrivate,
+                line: !open
+                    ? context.tr('friends.private')
+                    : read == null
+                        ? ''
+                        : '${context.trCount('friends.pages', read.pages)}, '
+                            '${context.trCount('friends.volumes', read.volumes)}',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            if (open) ...[
+              Expanded(
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.of(context).push(appRoute(builder: (_) => FriendProfileScreen(reader: reader))),
+                  child: Text(context.tr('friends.viewLibrary')),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(child: FollowButton(reader: reader)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Follows one's library, and can be removed.
+class _Follower extends StatelessWidget {
+  final Reader reader;
+
+  const _Follower({super.key, required this.reader});
+
+  Future<void> _remove(BuildContext context) async {
+    final readers = context.read<ReadersProvider>(), name = readerName(context, reader);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.tr('friends.removeTitle').replaceAll('{name}', name)),
+        content: Text(context.tr(readers.me?.isPrivate == true ? 'friends.removePrivate' : 'friends.removePublic')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.tr('common.cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.tr('friends.remove'))),
+        ],
+      ),
+    );
+    if (sure == true && context.mounted) saveFollow(context, readers.remove(reader));
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            ReaderAvatar(photoUrl: reader.photoUrl, radius: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                readerName(context, reader),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              ),
+            ),
+            TextButton(onPressed: () => _remove(context), child: Text(context.tr('friends.remove'))),
+          ],
+        ),
+      );
+}
+
+class _Card extends StatelessWidget {
+  final List<Widget> children;
+
+  const _Card({required this.children});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: context.colorSurface, borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      );
+}
+
+class _NameAnd extends StatelessWidget {
+  final String name;
+  final String line;
+  final bool locked;
+
+  const _NameAnd({required this.name, required this.line, this.locked = false});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+                ),
+              ),
+              if (locked)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(Icons.lock_outline,
+                      size: 17, color: context.colorTextSecondary, semanticLabel: context.tr('friends.private')),
+                ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(line, style: TextStyle(color: context.colorTextSecondary, fontSize: 14)),
+        ],
+      );
 }
 
 class _Resolved {
@@ -180,11 +293,9 @@ class _Resolved {
 }
 
 class FriendProfileScreen extends StatefulWidget {
-  final String friendUid;
-  final String displayName;
-  final String? photoUrl;
+  final Reader reader;
 
-  const FriendProfileScreen({super.key, required this.friendUid, required this.displayName, required this.photoUrl});
+  const FriendProfileScreen({super.key, required this.reader});
 
   @override
   State<FriendProfileScreen> createState() => _FriendProfileScreenState();
@@ -213,7 +324,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
     final book = context.read<BookService>();
     final manga = context.read<MangaService>();
     try {
-      final items = await library.watchLibrary(widget.friendUid).first;
+      final items = await library.watchLibrary(widget.reader.uid).first;
       final resolved = List<_Resolved?>.filled(items.length, null);
       await manga.prefetch([
         for (final i in items)
@@ -250,13 +361,43 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // As they are now: following can stop, or the profile close, meanwhile.
+    final readers = context.watch<ReadersProvider>();
+    final reader = readers.others.where((r) => r.uid == widget.reader.uid).firstOrNull ?? widget.reader;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.displayName)),
-      body: RefreshIndicator(onRefresh: _load, child: _buildBody(context)),
+      appBar: AppBar(title: Text(readerName(context, reader))),
+      body: readers.canSee(reader)
+          ? RefreshIndicator(onRefresh: _load, child: _buildBody(context, reader))
+          : ListView(
+              children: [
+                const SizedBox(height: 24),
+                _buildHeader(context, reader),
+                Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text(
+                    context.tr('friends.closed'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.colorTextSecondary, fontSize: 15),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildHeader(BuildContext context, Reader reader) => Center(
+        child: Column(
+          children: [
+            ReaderAvatar(photoUrl: reader.photoUrl, radius: 40),
+            const SizedBox(height: 12),
+            Text(readerName(context, reader), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
+            const SizedBox(height: 12),
+            FollowButton(reader: reader),
+          ],
+        ),
+      );
+
+  Widget _buildBody(BuildContext context, Reader reader) {
     if (_loading) return const MediaListSkeleton();
     if (_error) {
       return ListView(
@@ -286,20 +427,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
       padding: EdgeInsets.zero,
       children: [
         const SizedBox(height: 24),
-        Center(
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 40,
-                backgroundColor: context.colorSurfaceVariant,
-                backgroundImage: widget.photoUrl != null ? CachedNetworkImageProvider(widget.photoUrl!) : null,
-                child: widget.photoUrl == null ? Icon(Icons.person, color: context.colorTextSecondary, size: 36) : null,
-              ),
-              const SizedBox(height: 12),
-              Text(widget.displayName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-            ],
-          ),
-        ),
+        _buildHeader(context, reader),
         const SizedBox(height: 20),
         Row(
           children: [
@@ -328,7 +456,10 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(appRoute(
-                builder: (_) => FriendComparisonScreen(friendUid: widget.friendUid, friendName: widget.displayName),
+                builder: (_) => FriendComparisonScreen(
+                  friendUid: reader.uid,
+                  friendName: readerName(context, reader),
+                ),
               )),
               icon: const Icon(Icons.bar_chart, size: 18),
               label: Text(context.tr('compare.cardTitle')),

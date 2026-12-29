@@ -11,19 +11,8 @@ import '../../test_screens/harness.dart';
 
 const _empty = 'Aucun titre dans ta bibliothèque.';
 
-/// A book on its shelf, by the beginning of what a screen reader says of it.
-Finder onShelf(String title) => find.bySemanticsLabel(RegExp('^${RegExp.escape(title)}'));
-
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'settings_language': 'fr'}));
-
-  Future<void> start(WidgetTester tester, Widget app, [int tenths = 15]) async {
-    tester.view.physicalSize = const Size(390, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(app);
-    await settle(tester, tenths);
-  }
 
   group('launch', () {
     testWidgets('waits for the library instead of saying it is empty', (tester) async {

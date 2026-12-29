@@ -9,6 +9,7 @@ import '../logic/reading_goal.dart';
 import '../models/library_item.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/readers_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/titles_provider.dart';
 import '../services/link_service.dart';
@@ -119,13 +120,17 @@ class _ProfileBodyState extends State<_ProfileBody> {
       ),
     );
     if (name != null && name.isNotEmpty && context.mounted) {
+      final links = context.read<LinkService>(), uid = widget.user?.uid;
       await context.read<AuthProvider>().updateDisplayName(name);
+      // The others see it at once, not at the next launch.
+      if (uid != null) await links.ensureProfile(uid: uid, displayName: name);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final items = widget.items, titles = widget.titles, user = widget.user;
+    final requests = context.watch<ReadersProvider>().requests.length;
     final rawEmail = user?.email?.split('@').first.trim();
     final displayName =
         accountName(user) ?? (rawEmail != null && rawEmail.isNotEmpty ? rawEmail : context.tr('profile.title'));
@@ -196,6 +201,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
           _Link(
             icon: Icons.people_outline,
             title: context.tr('profile.friends'),
+            subtitle: requests == 0 ? null : context.trCount('friends.waiting', requests),
+            urgent: true,
             onTap: () => Navigator.of(context).push(appRoute(builder: (_) => const FriendsScreen())),
           ),
           _Link(
@@ -272,7 +279,7 @@ class _YearPile extends StatelessWidget {
         height += dates.length * _volume;
         pile.add((title: title, at: dates.last, thickness: math.min(24 + dates.length * 2.5, 54)));
       } else {
-        final at = i.lastActivityAt ?? i.addedAt, pages = totalCount(i, title.info);
+        final at = finishedOn(i), pages = totalCount(i, title.info);
         if (at.year != year || !finished(i)) continue;
         height += (pages ?? 0) * _page;
         pile.add((title: title, at: at, thickness: spineThickness(pages) * .66 + 7));
@@ -445,16 +452,26 @@ class _Link extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// The subtitle asks for something.
+  final bool urgent;
   final VoidCallback onTap;
 
-  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle});
+  const _Link({required this.icon, required this.title, required this.onTap, this.subtitle, this.urgent = false});
 
   @override
   Widget build(BuildContext context) => ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: shelfMargin),
         leading: Icon(icon, color: context.colorAccent),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: subtitle == null ? null : Text(subtitle!, style: TextStyle(color: context.colorTextSecondary)),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                style: urgent
+                    ? TextStyle(color: context.colorAccent, fontWeight: FontWeight.w600)
+                    : TextStyle(color: context.colorTextSecondary),
+              ),
         trailing: Icon(Icons.chevron_right, color: context.colorTextSecondary),
         onTap: onTap,
       );

@@ -14,9 +14,11 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:tlio/main.dart' show AuthGate;
 import 'package:tlio/models/library_item.dart';
+import 'package:tlio/models/reader.dart';
 import 'package:tlio/providers/auth_provider.dart';
 import 'package:tlio/providers/connectivity_provider.dart';
 import 'package:tlio/providers/library_provider.dart';
+import 'package:tlio/providers/readers_provider.dart';
 import 'package:tlio/providers/settings_provider.dart';
 import 'package:tlio/providers/titles_provider.dart';
 import 'package:tlio/services/api_cache.dart';
@@ -74,10 +76,13 @@ class FakeAuthService implements AuthService {
 /// does. While [offline], writes show up but never complete, as Firestore's
 /// do too.
 class FakeLibraryService implements LibraryService {
-  FakeLibraryService(this.items, {this.offline = false, this.firstSnapshot});
+  FakeLibraryService(this.items, {this.offline = false, this.firstSnapshot, this.ofOthers = const {}});
 
   List<LibraryItem> items;
   bool offline;
+
+  /// The libraries of other readers.
+  final Map<String, List<LibraryItem>> ofOthers;
 
   /// Holds the first snapshot back until it completes.
   final Future<void>? firstSnapshot;
@@ -97,6 +102,7 @@ class FakeLibraryService implements LibraryService {
 
   @override
   Stream<List<LibraryItem>> watchLibrary(String uid) => Stream.multi((controller) async {
+        if (uid != sampleUser.uid) return controller.add(ofOthers[uid] ?? const []);
         listeners++;
         StreamSubscription<List<LibraryItem>>? updates;
         controller.onCancel = () {
@@ -184,17 +190,70 @@ class FakeLibraryService implements LibraryService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeLinkService implements LinkService {
-  final int? goal;
+/// Readers and follows in memory. [refused] is what Firestore does when the
+/// rules say no.
+class FakeLinkService implements LinkService {
+  FakeLinkService({this.goal, List<Reader> others = const [], this.refused = false})
+      : readers = [Reader(uid: sampleUser.uid, name: sampleUser.displayName), ...others];
 
-  _FakeLinkService(this.goal);
+  final int? goal;
+  bool refused;
+  List<Reader> readers;
+
+  /// Accepted or not, by who follows whom.
+  final follows = <(String, String), bool>{};
+  final _changes = StreamController<void>.broadcast();
+
+  Reader reader(String uid) => readers.firstWhere((r) => r.uid == uid);
+
+  Future<void> _change(void Function() edit) async {
+    if (refused) throw Exception('permission-denied');
+    edit();
+    _changes.add(null);
+  }
+
+  Stream<T> _watch<T>(T Function() now) => Stream.multi((controller) {
+        controller.add(now());
+        final changes = _changes.stream.listen((_) => controller.add(now()));
+        controller.onCancel = changes.cancel;
+      });
 
   @override
-  Future<void> ensureProfile({required String uid, String? displayName, String? email, String? photoUrl}) async {}
+  Future<void> ensureProfile({required String uid, String? displayName, String? photoUrl}) async {}
   @override
   Stream<Map<int, int>> watchReadingGoals(String uid) => Stream.value({DateTime.now().year: ?goal});
   @override
-  Future<Map<String, dynamic>?> findOtherUser(String myEmail) async => null;
+  Stream<List<Reader>> watchReaders() => _watch(() => readers);
+  @override
+  Stream<Map<String, FollowState>> watchFollowing(String uid) => _watch(() => {
+        for (final MapEntry(key: (from, to), value: accepted) in follows.entries)
+          if (from == uid) to: accepted ? FollowState.following : FollowState.asked,
+      });
+  @override
+  Stream<Map<String, FollowState>> watchFollowers(String uid) => _watch(() => {
+        for (final MapEntry(key: (from, to), value: accepted) in follows.entries)
+          if (to == uid) from: accepted ? FollowState.following : FollowState.asked,
+      });
+  @override
+  Future<void> follow({required String from, required Reader to}) =>
+      _change(() => follows[(from, to.uid)] = !to.isPrivate);
+  @override
+  Future<void> accept({required String from, required String to}) => _change(() => follows[(from, to)] = true);
+  @override
+  Future<void> unfollow({required String from, required String to}) => _change(() => follows.remove((from, to)));
+  @override
+  Future<void> setPrivate({required String uid, required bool private, Iterable<String> waiting = const []}) =>
+      _change(() {
+        readers = [
+          for (final r in readers)
+            r.uid == uid ? Reader(uid: uid, name: r.name, photoUrl: r.photoUrl, isPrivate: private) : r,
+        ];
+        if (!private) {
+          for (final from in waiting) {
+            follows[(from, uid)] = true;
+          }
+        }
+      });
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -502,6 +561,7 @@ Widget sampleApp({
   BodyStore? store,
   bool dark = true,
   int? goal,
+  FakeLinkService? links,
   bool intro = false,
 }) {
   _mockConnectivity();
@@ -512,11 +572,12 @@ Widget sampleApp({
       Provider(create: (c) => BookService(client: client, cache: c.read<ApiCache>())),
       Provider(create: (c) => MangaService(client: client, cache: c.read<ApiCache>())),
       Provider<LibraryService>.value(value: library),
-      Provider<LinkService>(create: (_) => _FakeLinkService(goal)),
+      Provider<LinkService>.value(value: links ?? FakeLinkService(goal: goal)),
       ChangeNotifierProvider(create: (_) => AuthProvider(auth ?? FakeAuthService())),
       ChangeNotifierProvider(create: (_) => SettingsProvider()),
       ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
       ChangeNotifierProvider(create: (c) => LibraryProvider(c.read<LibraryService>())),
+      ChangeNotifierProvider(create: (c) => ReadersProvider(c.read<LinkService>())),
       ChangeNotifierProvider(
         create: (c) => TitlesProvider(c.read<BookService>(), c.read<MangaService>(), c.read<ApiCache>()),
       ),
@@ -540,6 +601,18 @@ Future<void> settle(WidgetTester tester, [int tenths = 15]) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// Opens [app] on a tall phone.
+Future<void> start(WidgetTester tester, Widget app, [int tenths = 15]) async {
+  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(app);
+  await settle(tester, tenths);
+}
+
+/// A book on its shelf, by the beginning of what a screen reader says of it.
+Finder onShelf(String title) => find.bySemanticsLabel(RegExp('^${RegExp.escape(title)}'));
 
 /// Lets timers run out before the test ends.
 Future<void> close(WidgetTester tester) async {

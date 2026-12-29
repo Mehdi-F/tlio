@@ -16,6 +16,7 @@ import 'services/manga_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/connectivity_provider.dart';
 import 'providers/library_provider.dart';
+import 'providers/readers_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/titles_provider.dart';
 import 'screens/login_screen.dart';
@@ -49,6 +50,7 @@ class TlioApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         ChangeNotifierProvider(create: (context) => LibraryProvider(context.read<LibraryService>())),
+        ChangeNotifierProvider(create: (context) => ReadersProvider(context.read<LinkService>())),
         ChangeNotifierProvider(
           create: (context) => TitlesProvider(
             context.read<BookService>(),
@@ -117,7 +119,6 @@ class AuthGate extends StatelessWidget {
       key: ValueKey(user.uid),
       uid: user.uid,
       displayName: accountName(user),
-      email: user.email,
       photoUrl: user.photoURL,
     );
   }
@@ -129,14 +130,12 @@ class AuthGate extends StatelessWidget {
 class _SignedInSession extends StatefulWidget {
   final String uid;
   final String? displayName;
-  final String? email;
   final String? photoUrl;
 
   const _SignedInSession({
     super.key,
     required this.uid,
     required this.displayName,
-    required this.email,
     required this.photoUrl,
   });
 
@@ -147,12 +146,14 @@ class _SignedInSession extends StatefulWidget {
 class _SignedInSessionState extends State<_SignedInSession> {
   late final LibraryProvider _library;
   late final TitlesProvider _titles;
+  late final ReadersProvider _readers;
 
   @override
   void initState() {
     super.initState();
     _library = context.read<LibraryProvider>();
     _titles = context.read<TitlesProvider>();
+    _readers = context.read<ReadersProvider>()..watch(widget.uid);
     _library.addListener(_updateTitles);
     _library.watch(widget.uid);
     unawaited(context
@@ -160,7 +161,6 @@ class _SignedInSessionState extends State<_SignedInSession> {
         .ensureProfile(
           uid: widget.uid,
           displayName: widget.displayName,
-          email: widget.email,
           photoUrl: widget.photoUrl,
         )
         .catchError((Object e) => debugPrint('ensureProfile failed: $e')));
@@ -172,6 +172,7 @@ class _SignedInSessionState extends State<_SignedInSession> {
   void dispose() {
     _library.removeListener(_updateTitles);
     _library.stop(widget.uid);
+    _readers.stop(widget.uid);
     _titles.update(const [], loaded: false);
     super.dispose();
   }
