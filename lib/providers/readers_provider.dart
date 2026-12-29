@@ -47,9 +47,10 @@ class ReadersProvider extends ChangeNotifier {
     if (_uid == uid) return;
     stop();
     _uid = uid;
-    _listen(_links.watchReaders(), (all) => _all = all, const []);
-    _listen(_links.watchFollowing(uid), (follows) => _following = follows, const {});
-    _listen(_links.watchFollowers(uid), (follows) => _followers = follows, const {});
+    _listen(_links.watchReaders(), (all) => _all = all, const <Reader>[]);
+    const nobody = <String, FollowState>{};
+    _listen(_links.watchFollowing(uid), (follows) => _following = follows, nobody);
+    _listen(_links.watchFollowers(uid), (follows) => _followers = follows, nobody);
   }
 
   /// Without permission there is [nothing] to show, rather than a page that
