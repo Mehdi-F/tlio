@@ -6,6 +6,7 @@ import '../config/constants.dart';
 import '../exceptions/app_exception.dart';
 import '../logic/volumes_of_parts.dart';
 import '../models/manga_models.dart';
+import '../utils/concurrency.dart';
 import 'api_cache.dart';
 
 class MangaService {
@@ -18,6 +19,12 @@ class MangaService {
 
   static const _requestTimeout = AppConstants.requestTimeout;
   static const _detailsFreshFor = Duration(days: 1);
+
+  /// A new volume is known within two days.
+  static const _volumesFreshFor = Duration(days: 2);
+
+  /// MangaBaka is a small free service: a few questions at a time.
+  final _mangaBaka = Turnstile(3);
 
   /// AniList's limit for one page of results.
   static const _batchSize = 50;
@@ -96,7 +103,6 @@ class MangaService {
         id
         title { romaji english }
         coverImage { extraLarge color }
-        bannerImage
         description(asHtml: false)
         status
         volumes
@@ -153,14 +159,26 @@ class MangaService {
   Future<int?> volumesOut(MangaDetails manga) async {
     if (volumesOfParts[manga.id] ?? manga.volumes case final known?) return known;
     try {
-      final body = await _cache.get(
-        'mb:volumes:${manga.id}',
-        freshFor: const Duration(days: 2),
-        fetch: () async => jsonEncode({'volumes': await _askMangaBaka(manga.id)}),
-      );
-      return (jsonDecode(body) as Map<String, dynamic>)['volumes'] as int?;
+      return (await _onMangaBaka(manga.id)).volumes;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// The covers of the volumes of [manga], by their numbers. Those nobody has
+  /// are left out. Never fails.
+  Future<Map<int, String>> volumeCovers(MangaDetails manga) async {
+    try {
+      final body = await _cache.get(
+        'mb:covers:${manga.id}',
+        freshFor: _volumesFreshFor,
+        fetch: () async => jsonEncode(await _askCovers(manga)),
+      );
+      return {
+        for (final e in (jsonDecode(body) as Map<String, dynamic>).entries) int.parse(e.key): e.value as String,
+      };
+    } catch (_) {
+      return const {};
     }
   }
 
@@ -171,19 +189,71 @@ class MangaService {
     return details.ongoing ? null : volumesOut(details);
   }
 
-  Future<int?> _askMangaBaka(int id) async {
-    final response =
-        await _client.get(Uri.parse('https://api.mangabaka.org/v1/source/anilist/$id')).timeout(_requestTimeout);
-    if (response.statusCode == 404) return null;
-    if (response.statusCode != 200) {
-      throw AniListException('MangaBaka failed', statusCode: response.statusCode);
+  /// What MangaBaka calls the series AniList calls [id], and how many volumes
+  /// it counts.
+  Future<({int? series, int? volumes})> _onMangaBaka(int id) async {
+    final body = await _cache.get(
+      'mb:series:$id',
+      freshFor: _volumesFreshFor,
+      fetch: () async {
+        final json = await _askMangaBaka('source/anilist/$id');
+        final found = (json?['data'] as Map<String, dynamic>?)?['series'] as List<dynamic>? ?? const [];
+        int? volumesOf(dynamic series) => int.tryParse('${(series as Map<String, dynamic>)['final_volume']}');
+        final best = found.where((s) => (volumesOf(s) ?? 0) > 0).firstOrNull ?? found.firstOrNull;
+        final volumes = best == null ? null : volumesOf(best);
+        return jsonEncode({
+          'series': (best as Map<String, dynamic>?)?['id'],
+          'volumes': volumes != null && volumes > 0 ? volumes : null,
+        });
+      },
+    );
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    return (series: json['series'] as int?, volumes: json['volumes'] as int?);
+  }
+
+  /// Null when it doesn't know what is asked for.
+  Future<Map<String, dynamic>?> _askMangaBaka(String path) => _mangaBaka.run(() async {
+        final response = await _client.get(Uri.parse('https://api.mangabaka.org/v1/$path')).timeout(_requestTimeout);
+        if (response.statusCode == 404) return null;
+        if (response.statusCode != 200) {
+          throw AniListException('MangaBaka failed', statusCode: response.statusCode);
+        }
+        return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      });
+
+  /// All from the same edition, or the shelf looks like a jumble: the
+  /// Japanese one, nearly always complete, or the English one if it has more.
+  Future<Map<String, String>> _askCovers(MangaDetails manga) async {
+    final known = await _onMangaBaka(manga.id);
+    final series = known.series;
+    if (series == null) return const {};
+    final volumes = volumesOfParts[manga.id] ?? manga.volumes ?? known.volumes ?? 1;
+    final japanese = await _coversIn(series, 'ja');
+    if (japanese.length * 2 >= volumes) return japanese;
+    final english = await _coversIn(series, 'en');
+    return english.length > japanese.length ? english : japanese;
+  }
+
+  Future<Map<String, String>> _coversIn(int series, String language) async {
+    final covers = <String, String>{}, plain = <String>{};
+    // Fifty a page: the longest series take three.
+    for (var page = 1; page <= 8; page++) {
+      final json = await _askMangaBaka('series/$series/images?type=volume&language=$language&limit=50&page=$page');
+      for (final entry in json?['data'] as List<dynamic>? ?? const []) {
+        final image = entry as Map<String, dynamic>, number = image['index_numeric'];
+        final sizes = (image['image'] as Map<String, dynamic>?)?['x350'] as Map<String, dynamic>?;
+        final url = (sizes?['x2'] ?? sizes?['x1']) as String?;
+        if (url == null || number is! num || number < 1 || number != number.truncate()) continue;
+        if (!const {'safe', 'suggestive'}.contains(image['content_rating'])) continue;
+        final volume = '${number.toInt()}', ordinary = image['note'] == null;
+        // The usual edition rather than a special one, which has a note.
+        if (covers.containsKey(volume) && (plain.contains(volume) || !ordinary)) continue;
+        covers[volume] = url;
+        if (ordinary) plain.add(volume);
+      }
+      if ((json?['pagination'] as Map<String, dynamic>?)?['next'] == null) break;
     }
-    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    for (final series in (json['data'] as Map<String, dynamic>?)?['series'] as List<dynamic>? ?? const []) {
-      final volumes = int.tryParse('${(series as Map<String, dynamic>)['final_volume']}');
-      if (volumes != null && volumes > 0) return volumes;
-    }
-    return null;
+    return covers;
   }
 
   static const _discoverQuery = r'''

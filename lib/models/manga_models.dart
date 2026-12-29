@@ -39,7 +39,6 @@ class MangaDetails {
   final int? volumes;
   final int? chapters;
   final List<String> genres;
-  final String? bannerUrl;
   final String? color;
 
   /// More volumes are to come, whether soon (RELEASING) or not (HIATUS).
@@ -50,7 +49,6 @@ class MangaDetails {
         coverUrl: coverUrl,
         total: volumes,
         ongoing: ongoing,
-        bannerUrl: bannerUrl,
         color: color,
       );
 
@@ -62,7 +60,6 @@ class MangaDetails {
     required this.volumes,
     required this.chapters,
     required this.genres,
-    this.bannerUrl,
     this.color,
     this.ongoing = false,
   });
@@ -78,7 +75,6 @@ class MangaDetails {
       volumes: json['volumes'] as int?,
       chapters: json['chapters'] as int?,
       genres: (json['genres'] as List<dynamic>? ?? []).cast<String>(),
-      bannerUrl: json['bannerImage'] as String?,
       ongoing: const {'RELEASING', 'HIATUS', 'NOT_YET_RELEASED'}.contains(json['status']),
       color: cover?['color'] as String?,
     );

@@ -140,7 +140,8 @@ class VolumeSpine extends StatelessWidget {
   final TitleInfo info;
   final int number;
 
-  /// How many stand on the shelf.
+  /// The first volume on this shelf, and how many stand on it.
+  final int first;
   final int shown;
   final bool read;
 
@@ -154,6 +155,7 @@ class VolumeSpine extends StatelessWidget {
     super.key,
     required this.info,
     required this.number,
+    this.first = 1,
     required this.shown,
     required this.read,
     required this.next,
@@ -165,10 +167,8 @@ class VolumeSpine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wall = context.colorBackground;
-    final place = pictureSlot(number, shown);
-    // The same choice for all of them, hence the first one's row.
-    final row = pictureSlot(1, shown).count * size.width / (size.height - VolumePainter.label);
-    final banner = info.bannerUrl, cover = info.coverUrl;
+    final place = pictureSlot(number - first + 1, shown, size.width / (size.height - VolumePainter.label));
+    final start = number - place.index;
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -187,7 +187,7 @@ class VolumeSpine extends StatelessWidget {
           ),
           child: RepaintBoundary(
             child: CoverBuilder(
-              url: banner == null || (cover != null && coverFits(row)) ? cover : banner,
+              url: pictureFor(info, start, start + place.count - 1),
               withColors: false,
               large: true,
               builder: (context, image, _) => CustomPaint(

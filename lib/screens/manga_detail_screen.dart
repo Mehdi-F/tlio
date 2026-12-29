@@ -43,6 +43,7 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
   late final CompletionCelebrator _celebrator;
   MangaDetails? _details;
   int? _volumesOut;
+  Map<int, String>? _covers;
   bool _loadError = false;
 
   @override
@@ -72,6 +73,8 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
       setState(() => _details = details);
       final volumes = await manga.volumesOut(details);
       if (mounted) setState(() => _volumesOut = volumes);
+      final covers = await manga.volumeCovers(details);
+      if (mounted) setState(() => _covers = covers);
     } catch (_) {
       if (mounted) setState(() => _loadError = true);
     }
@@ -88,7 +91,10 @@ class _MangaDetailScreenState extends State<MangaDetailScreen> with SingleTicker
   TitleInfo? get _info {
     final details = _details;
     if (details == null) return widget.info;
-    return details.info.withTotal(_volumesOut ?? details.volumes ?? widget.info?.total);
+    return details.info.withVolumes(
+      _volumesOut ?? details.volumes ?? widget.info?.total,
+      _covers ?? widget.info?.volumeCovers ?? const {},
+    );
   }
 
   Future<void> _editTotal(int? shown) async {
@@ -232,7 +238,8 @@ class _VolumeWall extends StatelessWidget {
                       VolumeSpine(
                         info: info,
                         number: n,
-                        shown: count,
+                        first: first,
+                        shown: math.min(perShelf, count - first + 1),
                         read: read.contains(n),
                         next: n == next,
                         size: size,

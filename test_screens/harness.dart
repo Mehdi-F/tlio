@@ -304,15 +304,34 @@ class FakeCatalogue {
   }
 
   Map<String, dynamic> _series(int id) {
-    final (title, volumes, picture) = manga[id]!;
+    final (title, volumes, _) = manga[id]!;
     return {
       'id': id,
       'title': {'romaji': title},
       'volumes': volumes,
       'status': ongoing.contains(id) ? 'RELEASING' : 'FINISHED',
       'coverImage': {'extraLarge': pictures ? 'https://covers.test/${fileOf(title)}.jpg' : null, 'color': '#a9446b'},
-      'bannerImage': picture == null ? null : 'https://covers.test/fresque-$picture.jpg',
       'description': 'Un court résumé.',
+    };
+  }
+
+  /// As MangaBaka lists them. Six drawings a series, over and over.
+  Map<String, dynamic> _volumeCovers(int series) {
+    final (_, volumes, picture) = manga[series]!;
+    return {
+      'data': [
+        if (pictures && picture != null)
+          for (var v = 1; v <= (volumes ?? published[series] ?? 0); v++)
+            {
+              'index_numeric': v,
+              'note': null,
+              'content_rating': 'safe',
+              'image': {
+                'x350': {'x2': 'https://covers.test/tome-$picture-${(v - 1) % 6 + 1}.jpg'},
+              },
+            },
+      ],
+      'pagination': {'next': null},
     };
   }
 
@@ -330,12 +349,13 @@ class FakeCatalogue {
     final id = request.url.pathSegments.last;
     if (request.url.host == 'api.mangabaka.org') {
       if (countDelay > Duration.zero) await Future<void>.delayed(countDelay);
+      if (id == 'images') return json(_volumeCovers(int.parse(request.url.pathSegments[2])));
       final volumes = published[int.parse(id)];
       return json({
         'status': 200,
         'data': {
           'series': [
-            {'title': 'x', 'final_volume': volumes == null ? null : '$volumes'},
+            {'id': int.parse(id), 'title': 'x', 'final_volume': volumes == null ? null : '$volumes'},
           ],
         },
       });

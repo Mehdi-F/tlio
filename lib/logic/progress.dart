@@ -15,8 +15,8 @@ class TitleInfo {
   final bool isComic;
   final String? author;
 
-  /// A wide picture of a manga, when AniList has one.
-  final String? bannerUrl;
+  /// The covers of a manga's volumes, by number. Some can be missing.
+  final Map<int, String> volumeCovers;
 
   /// The main colour of the cover according to AniList, `#e4a15d`.
   final String? color;
@@ -28,21 +28,24 @@ class TitleInfo {
     this.isComic = false,
     this.ongoing = false,
     this.author,
-    this.bannerUrl,
+    this.volumeCovers = const {},
     this.color,
   });
 
-  TitleInfo withTotal(int? total) => TitleInfo(
+  TitleInfo withVolumes(int? total, Map<int, String> covers) => TitleInfo(
         title: title,
         coverUrl: coverUrl,
         total: total,
         isComic: isComic,
         ongoing: ongoing,
         author: author,
-        bannerUrl: bannerUrl,
+        volumeCovers: covers,
         color: color,
       );
 }
+
+/// The cover to show for volume [number]: its own if there is one.
+String? volumeCover(TitleInfo info, int number) => info.volumeCovers[number] ?? info.coverUrl;
 
 /// Pages or volumes read so far.
 int readCount(LibraryItem item) => (item.type == 'manga' ? item.volumesRead : item.pagesRead) ?? 0;

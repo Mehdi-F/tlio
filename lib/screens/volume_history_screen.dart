@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/localization_context.dart';
+import '../logic/progress.dart';
 import '../models/library_item.dart';
 import '../providers/library_provider.dart';
 import '../providers/titles_provider.dart';
@@ -40,6 +41,7 @@ class VolumeHistoryScreen extends StatelessWidget {
                 final e = read[i], title = shelved(context, e.item, titles);
                 return MediaTile(
                   info: title.info,
+                  coverUrl: volumeCover(title.info, e.volume),
                   subtitle: context.tr('manga.volume').replaceAll('{n}', '${e.volume}'),
                   trailing: Text(dates.format(e.at)),
                   onTap: () => openItem(context, e.item, title.info),

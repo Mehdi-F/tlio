@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../l10n/localization_context.dart';
 import '../models/library_item.dart';
+import 'progress.dart';
 
 /// [item] with [volumes] read on a date, or not read (null).
 ({LibraryItem item, Map<int, DateTime?> changes}) applyVolumes(LibraryItem item, Map<int, DateTime?> volumes) {
@@ -43,12 +44,15 @@ int volumesShown(Set<int> read, int? total, {bool ongoing = false}) {
   return math.max(total, ongoing ? last + 1 : last);
 }
 
-/// Which picture volume [number] belongs to when [shown] stand on the shelf,
-/// and its place in it: always whole pictures, of about twelve volumes.
-/// Stretched over sixty, there would be nothing to see; and cut before its
-/// end, it would never look complete.
-({int index, int count}) pictureSlot(int number, int shown) {
-  final all = math.max(shown, number), pictures = (all / 14).ceil();
+/// Which picture volume [number] belongs to when [shown] stand in a row, and
+/// its place in it.
+///
+/// A picture is a cover, upright, spread over a few volumes: as many as it
+/// takes to see most of it, going by [ratio], the width of one volume's part
+/// compared to its height. Always whole pictures: cut before its end, one
+/// would never look complete.
+({int index, int count}) pictureSlot(int number, int shown, double ratio) {
+  final all = math.max(shown, number), pictures = (all * ratio / _pictureRatio).round().clamp(1, all);
   final least = all ~/ pictures, larger = all % pictures;
   var before = 0;
   for (var p = 0; p < pictures; p++) {
@@ -59,14 +63,17 @@ int volumesShown(Set<int> read, int? total, {bool ongoing = false}) {
   return (index: 0, count: 1); // not reached: the parts add up to [all]
 }
 
-/// Whether a row of volumes [ratio] times wider than high shows more of the
-/// series' cover than of its wide picture. Both are cropped to fill the row:
-/// three volumes cut a banner down to one eye, twelve leave a strip of the
-/// cover. The figures are the usual proportions of AniList's pictures.
-bool coverFits(double ratio) {
-  const cover = .7, banner = 4.75;
-  double visible(double picture) => math.min(ratio / picture, picture / ratio);
-  return visible(cover) > visible(banner);
+/// The best width of a picture, compared to its height. A little more than a
+/// cover's (.7): its middle matters more than its top and bottom.
+const _pictureRatio = .95;
+
+/// The cover spread over volumes [first] to [last]: the first of theirs
+/// anybody has, or the one of the series.
+String? pictureFor(TitleInfo info, int first, int last) {
+  for (var n = first; n <= last; n++) {
+    if (info.volumeCovers[n] case final url?) return url;
+  }
+  return info.coverUrl;
 }
 
 String volumesText(BuildContext context, int read, int? total, {bool ongoing = false}) => total == null

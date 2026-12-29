@@ -49,10 +49,10 @@ web build starts with Open Library.
 
 ## Manga
 
-`VolumePainter` spreads one picture over the volumes of a series. AniList has two:
-the cover, upright, and a banner, very wide. `coverFits` picks the one the row
-shows most of: the cover up to six volumes or so, the banner beyond. Always whole
-pictures (`pictureSlot`): a series of sixty volumes repeats it every twelve or so.
+`VolumePainter` spreads a cover over a few volumes, three or four, so that most of it
+shows (`pictureSlot`). Each group has the cover of one of its own volumes
+(`pictureFor`), or the one of the series when nobody has any. Groups are always
+whole: a series read to the end looks complete.
 
 ## A book off its shelf
 

@@ -43,23 +43,36 @@ void main() {
   });
 
   test('pictures are always whole, whatever the number of volumes', () {
-    for (var shown = 1; shown <= 130; shown++) {
-      final counts = <int>[];
-      for (var n = 1; n <= shown; n++) {
-        final slot = pictureSlot(n, shown);
-        if (slot.index == 0) counts.add(slot.count);
-        expect(slot.index, lessThan(slot.count));
-        expect(slot.count, lessThanOrEqualTo(14));
+    for (final width in const [27.0, 33.0, 40.0]) {
+      for (var shown = 1; shown <= 130; shown++) {
+        final counts = <int>[];
+        for (var n = 1; n <= shown; n++) {
+          final slot = pictureSlot(n, shown, width / 132);
+          if (slot.index == 0) counts.add(slot.count);
+          expect(slot.index, lessThan(slot.count));
+        }
+        expect(counts.fold(0, (a, b) => a + b), shown, reason: '$shown');
       }
-      expect(counts.fold(0, (a, b) => a + b), shown, reason: '$shown');
     }
-    expect(pictureSlot(3, 3), (index: 2, count: 3));
   });
 
-  test('a short series shows its cover, a longer one its wide picture', () {
-    double row(int volumes, double width) => volumes * width / 132;
-    expect([for (var n = 1; n <= 5; n++) coverFits(row(n, 40))], everyElement(isTrue));
-    expect([for (var n = 7; n <= 14; n++) coverFits(row(n, 40))], everyElement(isFalse));
-    expect(coverFits(row(12, 27)), isFalse);
+  test('a cover spreads over three or four volumes', () {
+    List<int> parts(int shown, double width) => [
+          for (var n = 1; n <= shown; n++)
+            if (pictureSlot(n, shown, width / 132) case (index: 0, :final count)) count,
+        ];
+    expect(parts(1, 40), [1]);
+    expect(parts(3, 40), [3]);
+    expect(parts(4, 40), [4]);
+    expect(parts(5, 40), [3, 2]);
+    expect(parts(8, 40), [3, 3, 2]);
+    expect(parts(12, 27), [4, 4, 4]);
+  });
+
+  test('the cover of a volume that is there, or that of the series', () {
+    const info = TitleInfo(title: 'x', coverUrl: 'series', total: 9, volumeCovers: {2: 'two', 4: 'four'});
+    expect(pictureFor(info, 1, 3), 'two');
+    expect(pictureFor(info, 4, 6), 'four');
+    expect(pictureFor(info, 7, 9), 'series');
   });
 }

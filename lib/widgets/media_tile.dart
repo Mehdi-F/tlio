@@ -8,11 +8,14 @@ import '../theme/app_theme.dart';
 /// about it.
 class MediaTile extends StatelessWidget {
   final TitleInfo info;
+
+  /// Another cover than the title's: that of one volume.
+  final String? coverUrl;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback onTap;
 
-  const MediaTile({super.key, required this.info, required this.onTap, this.subtitle, this.trailing});
+  const MediaTile({super.key, required this.info, required this.onTap, this.coverUrl, this.subtitle, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +32,7 @@ class MediaTile extends StatelessWidget {
               decoration: const BoxDecoration(
                 boxShadow: [BoxShadow(color: Color(0x59000000), blurRadius: 3, offset: Offset(0, 1))],
               ),
-              child: CoverFront(url: info.coverUrl, title: info.title),
+              child: CoverFront(url: coverUrl ?? info.coverUrl, title: info.title),
             ),
             const SizedBox(width: 14),
             Expanded(

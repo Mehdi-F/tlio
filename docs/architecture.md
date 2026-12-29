@@ -82,6 +82,10 @@ The number the reader gave for their edition wins (`volumesOwn`). Otherwise
    out. It is asked by AniList number, so there is no guessing from titles. Its
    answer is kept two days, and it is credited in the settings, as it asks.
 
+The covers of the volumes come from MangaBaka too (`volumeCovers`): all from the same
+edition, the Japanese one unless it has fewer than half of them. A few requests at a
+time (`Turnstile`), and never in the way: the volumes join the shelf when they come.
+
 A series that goes on (`ongoing`) is never finished, only caught up with: the shelf
 then keeps a place for the next volume.
 
