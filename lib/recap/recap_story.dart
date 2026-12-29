@@ -93,7 +93,8 @@ class RecapStory {
     }
   }
 
-  static const spineHeight = 200.0;
+  /// Height of a tall book, before any scaling.
+  static const tallest = 200.0;
   static const volumeSize = Size(27, 176);
   static const _volumeThickness = 14.0, _pageThickness = .066, _mostCards = 36;
 
@@ -132,7 +133,7 @@ class RecapStory {
     final scale = math.min(3.0, math.sqrt(12e6 / (12000 * math.max(1, recap.total))));
     final things = <ReadThing>[];
     for (final b in recap.books) {
-      final info = b.info, width = spineThickness(b.pages), height = spineHeight(info.title, RecapStory.spineHeight);
+      final info = b.info, width = spineThickness(b.pages), height = spineHeight(info.title, RecapStory.tallest);
       final thickness = math.max(20.0, b.pages * _pageThickness);
       things.add(ReadThing(
         on: b.on,
@@ -161,7 +162,7 @@ class RecapStory {
 
     ThickestBook? thickest;
     if (recap.thickest case final book?) {
-      final info = book.info, size = Size(spineThickness(book.pages), RecapStory.spineHeight);
+      final info = book.info, size = Size(spineThickness(book.pages), RecapStory.tallest);
       final url = info.coverUrl;
       final large = url == null || tooLate
           ? null

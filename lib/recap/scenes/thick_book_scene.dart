@@ -135,7 +135,7 @@ class ThickBookScene extends RecapScene {
 
   /// Falls showing its spine, then turns to show its cover.
   void _paintBook(Stage s, double t, double table) {
-    final since = t - _hit, height = math.min(s.h * .385, s.w * .82), scale = height / RecapStory.spineHeight;
+    final since = t - _hit, height = math.min(s.h * .385, s.w * .82), scale = height / RecapStory.tallest;
     final thickness = _thickest.width * scale, depth = height * 2 / 3;
     final left = 1 - math.pow(math.min(1, t / _hit), 2.6).toDouble();
     final turning = seg(t, _turn, _turn + 1.05), angle = easeInOut(turning) * 1.24;

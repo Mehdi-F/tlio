@@ -103,7 +103,7 @@ class ClosingScene extends RecapScene {
       taken += things[cut++].width + 3;
     }
     final scale = [
-      (row - 8) / RecapStory.spineHeight,
+      (row - 8) / RecapStory.tallest,
       if (taken > 0) first / taken,
       if (all > taken) second / (all - taken),
     ].reduce(math.min);

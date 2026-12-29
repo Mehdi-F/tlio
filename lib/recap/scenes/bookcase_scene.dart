@@ -88,7 +88,7 @@ class BookcaseScene extends RecapScene {
 
     // One scale for the whole year, or a full month would look like any other.
     final inside = ch - _shelf - _frame;
-    var scale = (inside - 8) / RecapStory.spineHeight;
+    var scale = (inside - 8) / RecapStory.tallest;
     for (final things in _byMonth) {
       if (things.isNotEmpty) scale = math.min(scale, (cw - 8) / things.fold(0.0, (w, x) => w + x.width + 1));
     }
