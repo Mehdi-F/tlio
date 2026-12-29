@@ -8,7 +8,7 @@ pass, then merge.
 
 | Workflow | When | What it does |
 | --- | --- | --- |
-| `ci.yml` (CI) | Every push outside `main`, and pull requests | Analysis, tests, site build, Android build. Warns if `pubspec.lock` is out of date |
+| `ci.yml` (CI) | Every push outside `main`, and pull requests | Analysis, tests, site build, Android build, and the Firestore rules. Warns if `pubspec.lock` is out of date |
 | `screens.yml` (Screens) | By hand | Pictures of the main screens with sample data, and the built site opened in Chrome |
 | `deploy.yml` (Deploy to GitHub Pages) | Push to `main` | Tests, then builds the site and publishes it on the `gh-pages` branch |
 | `release-apk.yml` (Android APK) | Push to `main`, or by hand | Tests, builds and signs the APK, checks its signature, publishes the release `build-N` |
@@ -23,7 +23,8 @@ Android APK → Run workflow*). Its release stays a draft: only those who can wr
 to the repository see it.
 
 Flutter is fixed at 3.38.5 in the four workflows, and Java at 21 where Android is
-built. When changing the version, change it everywhere.
+built. When changing the version, change it everywhere. The rules have their own
+Java, the one Firebase's emulator asks for.
 
 ## Secrets
 
@@ -67,6 +68,7 @@ It is declared in *Firebase console → Project settings → Your apps → Andro
 | Every book is "Titre indisponible" | Google Books refuses the key: check that the Books API is enabled for it |
 | "App not installed" when updating | The APK is signed with another key |
 | "Signing key" fails in the workflow | Its message names the secret to paste again |
+| Friends stay empty, or following fails | The rules published in Firebase are older than the app (see [readers.md](readers.md)) |
 | The site still shows the old version | Close its tabs and open it again: the browser had kept the old files |
 
 ## Tests
@@ -77,7 +79,8 @@ flutter test
 
 - `test/`: rules, services and the layout of spines.
 - `test/screens/`: the real app with sample data. Launch, offline changes, undo,
-  volumes, the opening.
+  volumes, readers, the opening.
+- `tool/rules_check/`: the Firestore rules (see [readers.md](readers.md)).
 
 `test_screens/harness.dart` provides the app with sample books and services that
 stay in memory. Start from it for a new screen test. Its covers were drawn for the

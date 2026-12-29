@@ -34,7 +34,9 @@ always show the same thing. Books come from
 
 **Profil**
 - The year's reading piled up, with room left for your goal.
-- Favourites, a random pick, and a comparison with the other reader.
+- Favourites, a random pick, and a comparison with another reader.
+- The other readers: their libraries, and who follows whom. A private profile only
+  opens to those it accepts.
 - At the end of the year, a recap: a short film made of what you read.
 
 Everything you do shows at once, even offline, and is sent when the connection
@@ -60,5 +62,6 @@ Firebase project's own key, which works too.
 
 - [How the app works](docs/architecture.md)
 - [Shelves, spines and the opening](docs/shelves.md)
+- [Readers: who gets in, and who sees what](docs/readers.md)
 - [The yearly recap](docs/recap.md)
 - [Tests, releases and the signing key](docs/releasing.md)

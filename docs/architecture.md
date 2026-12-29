@@ -21,8 +21,9 @@ lib/
 
 | Path | Content |
 | --- | --- |
-| `users/{uid}` | Name, email, photo, yearly reading goals |
+| `users/{uid}` | Name, photo, yearly reading goals, `private` |
 | `users/{uid}/library/{type}_{sourceId}` | One title: progress, dates, favourite |
+| `follows/{from}_{to}` | Who follows whom, and whether it is `accepted` |
 
 A title is stored without its name or cover: only its id in the catalogue, and
 what the reader did with it. `LibraryItem` is the only place that reads and
@@ -37,8 +38,7 @@ Four fields deserve a word:
 - `volumeReadAt` maps each volume read to its date. `volumesRead` is its size,
   written in the same operation so that they never disagree.
 
-`firestore.rules` is not in the repository, because it lists the accounts
-allowed in. It is deployed with `firebase deploy --only firestore:rules`.
+Who may read and write what is in [readers.md](readers.md).
 
 **The device** keeps the catalogues' answers (`ApiCache`): files on Android,
 IndexedDB on the web. What is there is used at once, however old. If it is past
