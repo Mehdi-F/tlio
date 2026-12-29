@@ -5,6 +5,8 @@ lib/
   main.dart        providers, sign-in gate, what lives as long as a session
   screens/         one file per screen
   shelf/           everything that looks like a library (see shelves.md)
+  recap/           the film of the year (see recap.md)
+  sound/           what it sounds like
   widgets/         the other shared pieces
   logic/           rules without any screen: progress, volumes, goal, recap
   models/          what is stored, and what the catalogues answer
@@ -26,10 +28,11 @@ A title is stored without its name or cover: only its id in the catalogue, and
 what the reader did with it. `LibraryItem` is the only place that reads and
 writes this format. A document that can't be read is skipped, the others show.
 
-Three fields deserve a word:
+Four fields deserve a word:
 
 - `pagesTotal` is the number of pages of the reader's own edition. It wins over
   the catalogue's.
+- `finishedAt` is when the last page was entered, for books finished since version 2.1.
 - `volumesOwn` is the number of volumes of the reader's own edition, if they gave it.
 - `volumeReadAt` maps each volume read to its date. `volumesRead` is its size,
   written in the same operation so that they never disagree.

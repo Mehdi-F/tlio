@@ -12,7 +12,7 @@ You sign in with a Google account. Only the accounts listed in the Firestore
 rules can use it. The library is stored in Firebase, so the site and the phone
 always show the same thing. Books come from
 [Google Books](https://developers.google.com/books), manga from
-[AniList](https://anilist.co/), and volume counts from
+[AniList](https://anilist.co/), and volume counts and covers from
 [MangaBaka](https://mangabaka.org/). The app is in French and English.
 
 ## What it does
@@ -26,7 +26,7 @@ always show the same thing. Books come from
 
 **Manga**
 - One shelf per series. Touch a volume to mark it as read, along with those
-  skipped just before it. The volumes make up one picture together.
+  skipped just before it. The covers of the volumes spread over their spines.
 
 **Explorer**
 - Search by title, author or ISBN, or scan the barcode of a book.
@@ -34,8 +34,8 @@ always show the same thing. Books come from
 
 **Profil**
 - The year's reading piled up, with room left for your goal.
-- Favourites, a random pick, the yearly recap, and a comparison with the other
-  reader.
+- Favourites, a random pick, and a comparison with the other reader.
+- At the end of the year, a recap: a short film made of what you read.
 
 Everything you do shows at once, even offline, and is sent when the connection
 comes back.
@@ -60,4 +60,5 @@ Firebase project's own key, which works too.
 
 - [How the app works](docs/architecture.md)
 - [Shelves, spines and the opening](docs/shelves.md)
+- [The yearly recap](docs/recap.md)
 - [Tests, releases and the signing key](docs/releasing.md)

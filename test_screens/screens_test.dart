@@ -151,7 +151,7 @@ void main() {
       await load(tester, 3);
       await tester.tap(find.text('Profil'));
       await load(tester);
-      for (final (i, text) in const ['Surprends-moi', 'Bilan 2026', 'Paramètres'].indexed) {
+      for (final (i, text) in const ['Surprends-moi', 'Paramètres'].indexed) {
         final target = find.text(text);
         if (target.evaluate().isEmpty) {
           await tester.dragFrom(const Offset(200, 500), const Offset(0, -900));

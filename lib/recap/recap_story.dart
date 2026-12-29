@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:collection/collection.dart' show mergeSort;
 import 'package:flutter/painting.dart';
 
 import '../logic/progress.dart';
@@ -160,6 +161,9 @@ class RecapStory {
       }
     }
 
+    // Volumes marked in one go share the same moment: they stay in order.
+    mergeSort(things, compare: (a, b) => a.on.compareTo(b.on));
+
     ThickestBook? thickest;
     if (recap.thickest case final book?) {
       final info = book.info, size = Size(spineThickness(book.pages), RecapStory.tallest);
@@ -213,7 +217,7 @@ class RecapStory {
       recap: recap,
       words: words,
       reader: reader,
-      things: things..sort((a, b) => a.on.compareTo(b.on)),
+      things: things,
       cards: cards.take(_mostCards).toList(),
       more: math.max(0, cards.length - _mostCards),
       thickest: thickest,
