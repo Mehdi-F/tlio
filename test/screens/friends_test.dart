@@ -162,7 +162,7 @@ void main() {
     await settle(tester);
     expect(mine.items.map((i) => i.sourceId), contains('horla'));
     // It stays where it was, with a tick.
-    expect(find.bySemanticsLabel('Le Horla est dans ta bibliothèque'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Le Horla est dans ta bibliothèque')), findsOneWidget);
     await close(tester);
   });
 }
