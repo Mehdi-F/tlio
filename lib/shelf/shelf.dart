@@ -116,12 +116,21 @@ class ShelfBoard extends StatelessWidget {
           children: [
             if (label != null) Flexible(child: ShelfLabel(label)),
             if (trailing != null)
-              Padding(
+              Container(
                 padding: const EdgeInsets.only(left: 12),
+                // The label always keeps some room.
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .62),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(trailing, style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14)),
+                    Flexible(
+                      child: Text(
+                        trailing,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14),
+                      ),
+                    ),
                     if (onTap != null) Icon(Icons.chevron_right, size: 18, color: onWood),
                   ],
                 ),

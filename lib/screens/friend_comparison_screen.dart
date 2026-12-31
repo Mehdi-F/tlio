@@ -307,6 +307,7 @@ class _Pile extends StatelessWidget {
       builder: (context, box) => Column(
         children: [
           Semantics(
+            container: true,
             label: '$name, ${titles.length} $label',
             excludeSemantics: true,
             child: Column(

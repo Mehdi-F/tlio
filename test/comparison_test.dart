@@ -22,7 +22,8 @@ void main() {
       [book('a', pagesRead: 200), book('b', pagesRead: 40), series(1, read: 3)],
       [book('a', pagesRead: 20), series(1, read: 12), series(2, read: 5), book('c', pagesRead: 30)],
     );
-    expect((c.mine.pages, c.mine.volumes, ids(c.mine.finished)), (240, 3, ['book_a']));
+    expect((c.mine.pages, c.mine.volumes), (240, 3));
+    expect(ids(c.mine.finished), ['book_a']);
     expect((c.theirs.pages, c.theirs.volumes), (50, 17));
     // Up to date with a series that goes on isn't having finished it.
     expect(ids(c.theirs.finished), ['manga_1']);
