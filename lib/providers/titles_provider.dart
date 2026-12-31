@@ -97,6 +97,15 @@ class TitlesProvider extends ChangeNotifier {
     if (_pending.isEmpty) _show();
   }
 
+  /// What is known of a title that may be in somebody else's library. Throws
+  /// when nothing is.
+  Future<TitleInfo> infoOf(LibraryItem item) async {
+    if (_infos[item.docId] case final known?) return known;
+    if (item.type != 'manga') return (await _books.getDetails(item.sourceId)).info;
+    final details = await _manga.getDetails(int.parse(item.sourceId));
+    return details.info.withVolumes(await _manga.volumesOut(details), const {});
+  }
+
   Future<TitleInfo> _lookUp(LibraryItem item) async {
     if (item.type == 'manga') {
       final details = await _manga.getDetails(int.parse(item.sourceId));

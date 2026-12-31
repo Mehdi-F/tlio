@@ -20,6 +20,19 @@ A mark on the *Profil* tab says that somebody is waiting for an answer.
 `ReadersProvider` knows all of this for as long as the session lasts, and
 `LinkService` reads and writes it.
 
+## Two libraries side by side
+
+*Sa bibliothèque → Comparer nos bibliothèques* puts together:
+
+- what each has finished, in two piles as tall as they have titles;
+- the books both have, with a marker on each side for how far each is, in their own
+  edition;
+- the manga both have, with a flag on the last volume each read;
+- what one has and the other doesn't, with a button to add the other's.
+
+`compareLibraries` works it all out, and `FriendComparisonScreen` draws it. A book
+added from there stays where it is until the page is opened again.
+
 ## The rules
 
 The app only shows what the rules allow: they are what protects a library.

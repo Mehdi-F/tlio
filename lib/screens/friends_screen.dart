@@ -456,12 +456,9 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(appRoute(
-                builder: (_) => FriendComparisonScreen(
-                  friendUid: reader.uid,
-                  friendName: readerName(context, reader),
-                ),
+                builder: (_) => FriendComparisonScreen(reader: reader),
               )),
-              icon: const Icon(Icons.bar_chart, size: 18),
+              icon: const Icon(Icons.compare_arrows, size: 18),
               label: Text(context.tr('compare.cardTitle')),
             ),
           ),

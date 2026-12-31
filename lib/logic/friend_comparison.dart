@@ -1,136 +1,113 @@
+import 'dart:math' as math;
+
 import '../models/library_item.dart';
-import '../services/book_service.dart';
-import '../services/manga_service.dart';
-import '../utils/concurrency.dart';
+import 'progress.dart';
 
+typedef ReaderTitle = ({LibraryItem item, TitleInfo info});
+
+/// What somebody has read in all.
+class ReaderTotals {
+  final int pages;
+  final int volumes;
+
+  /// The last one finished first.
+  final List<ReaderTitle> finished;
+
+  const ReaderTotals({required this.pages, required this.volumes, required this.finished});
+}
+
+/// A title in both libraries, and where each reader is.
 class CommonTitle {
-  final String type; // 'book' | 'comic' | 'manga'
-  final String sourceId;
-  final String title;
-  final String? coverUrl;
-  final int myCount;
-  final int friendCount;
-  final int total;
+  final LibraryItem mine;
+  final LibraryItem theirs;
+  final TitleInfo info;
 
-  CommonTitle({
-    required this.type,
-    required this.sourceId,
-    required this.title,
-    required this.coverUrl,
-    required this.myCount,
-    required this.friendCount,
-    required this.total,
+  const CommonTitle({required this.mine, required this.theirs, required this.info});
+
+  bool get isManga => mine.type == 'manga';
+}
+
+/// Two libraries side by side.
+class LibraryComparison {
+  final ReaderTotals mine;
+  final ReaderTotals theirs;
+
+  /// The last read first, whoever read it.
+  final List<CommonTitle> common;
+
+  /// Those worth a look first: finished, then started, then the rest.
+  final List<ReaderTitle> onlyMine;
+  final List<ReaderTitle> onlyTheirs;
+
+  const LibraryComparison({
+    required this.mine,
+    required this.theirs,
+    required this.common,
+    required this.onlyMine,
+    required this.onlyTheirs,
   });
 }
 
-class ComparisonResult {
-  final int myPagesRead;
-  final int friendPagesRead;
-  final int myVolumesRead;
-  final int friendVolumesRead;
-  final int myTitlesFinished;
-  final int friendTitlesFinished;
-  final List<CommonTitle> commonTitles;
-
-  ComparisonResult({
-    required this.myPagesRead,
-    required this.friendPagesRead,
-    required this.myVolumesRead,
-    required this.friendVolumesRead,
-    required this.myTitlesFinished,
-    required this.friendTitlesFinished,
-    required this.commonTitles,
-  });
-}
-
-/// Compares two libraries: aggregate totals plus per-title progress for
-/// whatever the two users both have (same type + sourceId).
-Future<ComparisonResult> computeFriendComparison({
-  required List<LibraryItem> myItems,
-  required List<LibraryItem> friendItems,
-  required BookService book,
-  required MangaService manga,
-}) async {
-  String key(LibraryItem i) => '${i.type}:${i.sourceId}';
-  final myByKey = {for (final i in myItems) key(i): i};
-  final friendByKey = {for (final i in friendItems) key(i): i};
-  final commonKeys = myByKey.keys.toSet().intersection(friendByKey.keys.toSet()).toList();
-
-  final myPagesRead = myItems.where((i) => i.type != 'manga').fold<int>(0, (s, i) => s + (i.pagesRead ?? 0));
-  final friendPagesRead = friendItems.where((i) => i.type != 'manga').fold<int>(0, (s, i) => s + (i.pagesRead ?? 0));
-  final myVolumesRead = myItems.where((i) => i.type == 'manga').fold<int>(0, (s, i) => s + (i.volumesRead ?? 0));
-  final friendVolumesRead = friendItems.where((i) => i.type == 'manga').fold<int>(0, (s, i) => s + (i.volumesRead ?? 0));
-
-  bool isFinished(LibraryItem item, int? liveTotal) {
-    final total = item.type == 'manga' ? item.volumesOwn ?? item.volumesTotal ?? liveTotal : item.pagesTotal ?? liveTotal;
-    final read = item.type == 'manga' ? item.volumesRead : item.pagesRead;
-    return total != null && (read ?? 0) >= total;
-  }
-
-  final common = List<CommonTitle?>.filled(commonKeys.length, null);
-  await forEachBounded(List.generate(commonKeys.length, (i) => i), 6, (i) async {
-    final k = commonKeys[i];
-    final mine = myByKey[k]!;
-    final theirs = friendByKey[k]!;
-    try {
-      if (mine.type == 'manga') {
-        final details = await manga.getDetails(int.parse(mine.sourceId));
-        final total = mine.volumesOwn ?? mine.volumesTotal ?? await manga.volumesOut(details) ?? 0;
-        common[i] = CommonTitle(
-          type: 'manga',
-          sourceId: mine.sourceId,
-          title: details.title,
-          coverUrl: details.coverUrl,
-          myCount: mine.volumesRead ?? 0,
-          friendCount: theirs.volumesRead ?? 0,
-          total: total,
-        );
-      } else {
-        final details = await book.getDetails(mine.sourceId);
-        final total = mine.pagesTotal ?? details.pageCount ?? 0;
-        common[i] = CommonTitle(
-          type: mine.type,
-          sourceId: mine.sourceId,
-          title: details.title,
-          coverUrl: details.thumbnailUrl,
-          myCount: mine.pagesRead ?? 0,
-          friendCount: theirs.pagesRead ?? 0,
-          total: total,
-        );
-      }
-    } catch (_) {}
-  });
-
-  final commonTitles = common.whereType<CommonTitle>().toList()..sort((a, b) => a.title.compareTo(b.title));
-
-  // Titles-finished needs each item's live total resolved too, so it's
-  // computed separately rather than folded above.
-  var myFinished = 0;
-  await forEachBounded(myItems, 8, (item) async {
-    try {
-      final liveTotal = item.type == 'manga'
-          ? await manga.finalVolumes(int.parse(item.sourceId))
-          : (await book.getDetails(item.sourceId)).pageCount;
-      if (isFinished(item, liveTotal)) myFinished++;
-    } catch (_) {}
-  });
-  var friendFinished = 0;
-  await forEachBounded(friendItems, 8, (item) async {
-    try {
-      final liveTotal = item.type == 'manga'
-          ? await manga.finalVolumes(int.parse(item.sourceId))
-          : (await book.getDetails(item.sourceId)).pageCount;
-      if (isFinished(item, liveTotal)) friendFinished++;
-    } catch (_) {}
-  });
-
-  return ComparisonResult(
-    myPagesRead: myPagesRead,
-    friendPagesRead: friendPagesRead,
-    myVolumesRead: myVolumesRead,
-    friendVolumesRead: friendVolumesRead,
-    myTitlesFinished: myFinished,
-    friendTitlesFinished: friendFinished,
-    commonTitles: commonTitles,
+/// Compares two libraries. Titles [infoOf] knows nothing about count in the
+/// totals, but aren't shown.
+///
+/// [setApart] holds what was added to one's own library since the page opened:
+/// those stay where they were, among the other's books.
+LibraryComparison compareLibraries({
+  required List<LibraryItem> mine,
+  required List<LibraryItem> theirs,
+  required TitleInfo? Function(LibraryItem) infoOf,
+  Set<String> setApart = const {},
+}) {
+  final myItems = {for (final i in mine) i.docId: i}, theirItems = {for (final i in theirs) i.docId: i};
+  List<ReaderTitle> known(Iterable<LibraryItem> items) => [
+        for (final i in items)
+          if (infoOf(i) case final info?) (item: i, info: info),
+      ];
+  final common = [
+    for (final (:item, :info) in known(mine))
+      if (theirItems[item.docId] case final other? when !setApart.contains(item.docId))
+        CommonTitle(mine: item, theirs: other, info: info),
+  ];
+  DateTime lastRead(CommonTitle t) => [
+        for (final i in [t.mine, t.theirs]) lastReadAt(i) ?? DateTime(0),
+      ].reduce((a, b) => a.isAfter(b) ? a : b);
+  return LibraryComparison(
+    mine: _totals(mine, known(mine)),
+    theirs: _totals(theirs, known(theirs)),
+    common: common..sort((a, b) => lastRead(b).compareTo(lastRead(a))),
+    onlyMine: _worthALook(known(mine.where((i) => !theirItems.containsKey(i.docId)))),
+    onlyTheirs: _worthALook(
+      known(theirs.where((i) => !myItems.containsKey(i.docId) || setApart.contains(i.docId))),
+    ),
   );
 }
+
+ReaderTotals _totals(List<LibraryItem> items, List<ReaderTitle> known) => ReaderTotals(
+      pages: items.where((i) => i.type != 'manga').fold(0, (n, i) => n + readCount(i)),
+      volumes: items.where((i) => i.type == 'manga').fold(0, (n, i) => n + readCount(i)),
+      finished: [
+        for (final t in known)
+          if (isFinished(t.item, t.info)) t,
+      ]..sort((a, b) => finishedOn(b.item).compareTo(finishedOn(a.item))),
+    );
+
+List<ReaderTitle> _worthALook(List<ReaderTitle> titles) {
+  int rank(ReaderTitle t) => isFinished(t.item, t.info) ? 0 : (isStarted(t.item) ? 1 : 2);
+  return titles
+    ..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : a.info.title.compareTo(b.info.title);
+    });
+}
+
+/// How far into a title somebody is, from 0 to 1, in their own edition. Null
+/// when nobody knows how long it is.
+double? shareRead(LibraryItem item, TitleInfo info) {
+  final total = totalCount(item, info);
+  return total == null || total <= 0 ? null : (readCount(item) / total).clamp(0.0, 1.0);
+}
+
+/// The last volume read, or 0.
+int lastVolume(LibraryItem item) =>
+    item.volumeReadAt.isEmpty ? readCount(item) : item.volumeReadAt.keys.map(int.tryParse).nonNulls.fold(0, math.max);

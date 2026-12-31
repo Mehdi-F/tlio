@@ -39,6 +39,25 @@ List<LibraryItem> _library() => [
       series(14, read: 0),
     ];
 
+/// Another taste, and further in some of the same books.
+List<LibraryItem> _alex() => [
+      book('le-comte-de-monte-cristo', pagesRead: 1400, daysAgo: 4),
+      book('germinal', pagesRead: 470, daysAgo: 1),
+      book('vingt-mille-lieues-sous-les-mers', pagesRead: 180, daysAgo: 9),
+      book('candide'),
+      for (final (i, id) in const [
+        'le-fantome-de-lopera', 'peter-pan', 'therese-raquin', 'le-chien-des-baskerville', 'carmilla', //
+        'le-rouge-et-le-noir', 'les-miserables', 'la-dame-aux-camelias', 'le-magicien-doz', 'une-vie',
+        'le-mystere-de-la-chambre-jaune', 'alice-au-pays-des-merveilles',
+      ].indexed)
+        book(id, pagesRead: sampleBooks[id]!.$3, daysAgo: 10 + i),
+      book('quatrevingt-treize', pagesRead: 90),
+      series(11, read: 12),
+      series(12, read: 3),
+      series(13, read: 14),
+      series(15, read: 2),
+    ];
+
 const _others = ['alex', 'dominique', 'sacha', 'charlie'];
 
 void main() {
@@ -70,7 +89,7 @@ void main() {
     tester.view.devicePixelRatio = 1.6;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(sampleApp(
-      library: FakeLibraryService(_library(), ofOthers: {for (final uid in _others) uid: _library()}),
+      library: FakeLibraryService(_library(), ofOthers: {for (final uid in _others) uid: uid == 'alex' ? _alex() : _library()}),
       catalogue: FakeCatalogue.sample(),
       dark: dark,
       links: links ?? FakeLinkService(goal: 24),
@@ -206,6 +225,22 @@ void main() {
       await tester.tap(find.text('Sa bibliothèque').first);
       await load(tester);
       await shot(tester, '18-lecteur-$suffix');
+      await close(tester);
+    });
+
+    testWidgets('two libraries, $suffix', (tester) async {
+      await start(tester, dark: dark, height: 1900, links: FakeLinkService(others: const [Reader(uid: 'alex', name: 'Alex')]));
+      await load(tester, 10);
+      for (final text in ['Profil', 'Amis', 'Sa bibliothèque', 'Comparer nos bibliothèques']) {
+        await tester.tap(find.text(text).first);
+        if (text.startsWith('Comparer')) {
+          await load(tester, 2);
+          await shot(tester, '19-comparer-0-$suffix');
+        }
+        await load(tester);
+      }
+      await load(tester);
+      await shot(tester, '19-comparer-1-$suffix');
       await close(tester);
     });
 

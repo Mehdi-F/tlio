@@ -47,7 +47,55 @@ class WoodPainter extends CustomPainter {
   bool shouldRepaint(WoodPainter old) => old.dark != dark;
 }
 
-/// The front of a shelf, with its label, like in a library.
+/// The front of a shelf, bare.
+class Plank extends StatelessWidget {
+  final Widget child;
+
+  const Plank({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minHeight: boardHeight),
+        decoration: const BoxDecoration(
+          boxShadow: [BoxShadow(color: Color(0x57000000), blurRadius: 9, offset: Offset(0, 6), spreadRadius: -3)],
+        ),
+        child: CustomPaint(
+          painter: WoodPainter(dark: context.isDarkMode),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: shelfMargin, vertical: 6), child: child),
+        ),
+      );
+}
+
+/// The label on the front of a shelf, like in a library.
+class ShelfLabel extends StatelessWidget {
+  final String text;
+
+  const ShelfLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+          decoration: BoxDecoration(
+            color: context.isDarkMode ? const Color(0xFFEDE8DC) : const Color(0xFFFBFAF6),
+            borderRadius: BorderRadius.circular(2),
+            boxShadow: const [
+              BoxShadow(color: Color(0x47000000), spreadRadius: 1),
+              BoxShadow(color: Color(0x59000000), blurRadius: 2, offset: Offset(0, 1)),
+            ],
+          ),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: displayStyle(17, color: const Color(0xFF1B2126)),
+          ),
+        ),
+      );
+}
+
+/// The front of a shelf, with its label.
 class ShelfBoard extends StatelessWidget {
   final String? label;
   final String? trailing;
@@ -57,60 +105,28 @@ class ShelfBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode, label = this.label, trailing = this.trailing;
-    final onWood = dark ? const Color(0xFFF3E3CF) : const Color(0xFF2B1A0B);
+    final label = this.label, trailing = this.trailing;
+    final onWood = context.isDarkMode ? const Color(0xFFF3E3CF) : const Color(0xFF2B1A0B);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: boardHeight),
-        decoration: const BoxDecoration(
-          boxShadow: [BoxShadow(color: Color(0x57000000), blurRadius: 9, offset: Offset(0, 6), spreadRadius: -3)],
-        ),
-        child: CustomPaint(
-          painter: WoodPainter(dark: dark),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: shelfMargin, vertical: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (label != null)
-                  Flexible(
-                    child: Semantics(
-                      header: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: dark ? const Color(0xFFEDE8DC) : const Color(0xFFFBFAF6),
-                          borderRadius: BorderRadius.circular(2),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x47000000), spreadRadius: 1),
-                            BoxShadow(color: Color(0x59000000), blurRadius: 2, offset: Offset(0, 1)),
-                          ],
-                        ),
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: displayStyle(17, color: const Color(0xFF1B2126)),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (trailing != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(trailing, style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14)),
-                        if (onTap != null) Icon(Icons.chevron_right, size: 18, color: onWood),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+      child: Plank(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (label != null) Flexible(child: ShelfLabel(label)),
+            if (trailing != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(trailing, style: TextStyle(color: onWood, fontWeight: FontWeight.w600, fontSize: 14)),
+                    if (onTap != null) Icon(Icons.chevron_right, size: 18, color: onWood),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );

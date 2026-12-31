@@ -12,6 +12,9 @@ class AppColors {
   static const surfaceVariant = Color(0xFF3B454C);
   static const accent = Color(0xFF6CCDB2);
   static const onAccent = Color(0xFF0C211B);
+
+  /// The other reader, next to oneself in the accent.
+  static const other = Color(0xFFF0926F);
   static const textPrimary = Color(0xFFEEF1F2);
   static const textSecondary = Color(0xFFA5B0B7);
 
@@ -22,6 +25,7 @@ class AppColors {
   static const lightSurfaceVariant = Color(0xFFB4BFC4);
   static const lightAccent = Color(0xFF1F6B5A);
   static const lightOnAccent = Color(0xFFFFFFFF);
+  static const lightOther = Color(0xFF9E3B26);
   static const lightTextPrimary = Color(0xFF1B2126);
   static const lightTextSecondary = Color(0xFF4F5B62);
 }
@@ -49,6 +53,7 @@ extension AppColorsContext on BuildContext {
   Color get colorSurfaceVariant => isDarkMode ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
   Color get colorAccent => isDarkMode ? AppColors.accent : AppColors.lightAccent;
   Color get colorOnAccent => isDarkMode ? AppColors.onAccent : AppColors.lightOnAccent;
+  Color get colorOther => isDarkMode ? AppColors.other : AppColors.lightOther;
   Color get colorTextPrimary => isDarkMode ? AppColors.textPrimary : AppColors.lightTextPrimary;
   Color get colorTextSecondary => isDarkMode ? AppColors.textSecondary : AppColors.lightTextSecondary;
 }

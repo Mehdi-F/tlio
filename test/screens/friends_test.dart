@@ -132,4 +132,37 @@ void main() {
     expect(find.text("Personne d'autre n'a encore ouvert Tlio."), findsOneWidget);
     await close(tester);
   });
+
+  testWidgets('two libraries side by side, and a book taken from the other', (tester) async {
+    final mine = FakeLibraryService(
+      [book('germinal', pagesRead: 295), book('cimes', pagesRead: 64), series(1, read: 5)],
+      ofOthers: {
+        'alex': [book('germinal', pagesRead: 590), series(1, read: 8), book('horla', pagesRead: 40)],
+      },
+    );
+    await start(tester, sampleApp(library: mine, links: FakeLinkService(others: const [_alex])));
+    for (final text in ['Profil', 'Amis', 'Sa bibliothèque', 'Comparer nos bibliothèques']) {
+      await tester.tap(find.text(text));
+      await settle(tester, 20);
+    }
+    expect(find.text('Toi et Alex'), findsOneWidget);
+    // One title finished each: the comic, and Germinal.
+    expect(find.bySemanticsLabel('Toi, 1 titre terminé'), findsOneWidget);
+    expect(find.bySemanticsLabel('Alex, 1 titre terminé'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Germinal, Toi 50.%, Alex Fini')), findsOneWidget);
+    expect(find.text("Alex a 3 tomes d'avance"), findsOneWidget);
+    expect(find.bySemanticsLabel('Vents du Nord, 5, Toi, 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Vents du Nord, 8, Alex, 8'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Chez toi, pas chez Alex'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).last);
+    await settle(tester);
+    expect(find.text('Chez Alex, pas chez toi'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Ajouter Le Horla'));
+    await settle(tester);
+    expect(mine.items.map((i) => i.sourceId), contains('horla'));
+    // It stays where it was, with a tick.
+    expect(find.bySemanticsLabel('Le Horla est dans ta bibliothèque'), findsOneWidget);
+    await close(tester);
+  });
 }

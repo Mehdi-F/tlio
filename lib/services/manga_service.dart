@@ -181,14 +181,6 @@ class MangaService {
       return const {};
     }
   }
-
-  /// The number of volumes of a series that is over, or null: it isn't, or
-  /// nobody knows.
-  Future<int?> finalVolumes(int id) async {
-    final details = await getDetails(id);
-    return details.ongoing ? null : volumesOut(details);
-  }
-
   /// What MangaBaka calls the series AniList calls [id], and how many volumes
   /// it counts.
   Future<({int? series, int? volumes})> _onMangaBaka(int id) async {
